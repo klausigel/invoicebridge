@@ -4,7 +4,6 @@ using System.Xml;
 using System.Xml.Linq;
 using Kig.InvoiceBridge;
 using UglyToad.PdfPig;
-using UglyToad.PdfPig.Content;
 using Core = Kig.InvoiceBridge.Program;
 
 internal static class WebActions
@@ -108,12 +107,17 @@ internal static class WebActions
             return Result("invalid");
         }
         checks[0] = checks[0] with { State = "passed" };
+        if (attached.Ambiguous)
+        {
+            checks[3] = checks[3] with { State = "invalid" };
+            return Result("invalid");
+        }
         await CheckTool(1, () => Core.CheckMustangAsync(tools.Java, tools.Mustang, input, Path.Combine(work, "hybrid"), token));
         await CheckTool(2, async () => (await Core.CheckPdfAAsync(tools, input, work, token)).Valid);
-        if (attached is { Length: 1 } && attached[0].Memory.Length <= 1024 * 1024)
+        if (attached.Xml is { } invoice)
         {
             var xml = Path.Combine(work, "invoice.xml");
-            await File.WriteAllBytesAsync(xml, attached[0].Memory, token);
+            await File.WriteAllBytesAsync(xml, invoice, token);
             await CheckTool(3, () => Task.FromResult(Core.CheckSchema(tools.Mustang, xml)));
             await CheckTool(4, () => Core.CheckMustangAsync(tools.Java, tools.Mustang, xml, Path.Combine(work, "xml"), token));
         }
@@ -133,15 +137,14 @@ internal static class WebActions
         }
     }
 
-    static bool TryReadPdf(string file, out EmbeddedFile[]? attachments)
+    static bool TryReadPdf(string file, out PdfInvoiceAttachments.Result attachments)
     {
-        attachments = null;
+        attachments = default;
         try
         {
             using var pdf = PdfDocument.Open(file);
             if (pdf.NumberOfPages < 1) return false;
-            if (pdf.Advanced.TryGetEmbeddedFiles(out var embedded))
-                attachments = embedded.Where(e => e.Name.EndsWith(".xml", StringComparison.OrdinalIgnoreCase)).ToArray();
+            attachments = PdfInvoiceAttachments.Read(pdf);
             return true;
         }
         catch (Exception) { return false; }
@@ -157,11 +160,10 @@ internal static class WebActions
                 return Prefill(ReadXml(input), "xml");
             }
             if (!TryReadPdf(file, out var attachments)) throw new InvalidDataException();
-            if (attachments is { Length: > 1 }) throw new PaymentAmbiguous();
-            if (attachments is { Length: 1 })
+            if (attachments.Ambiguous) throw new PaymentAmbiguous();
+            if (attachments.Xml is { } invoice)
             {
-                if (attachments[0].Memory.Length > 1024 * 1024) throw new InvalidDataException();
-                using var input = new MemoryStream(attachments[0].Memory.ToArray());
+                using var input = new MemoryStream(invoice.ToArray());
                 return Prefill(ReadXml(input), "xml");
             }
             var info = Core.Extract(file, profile.Bank);
