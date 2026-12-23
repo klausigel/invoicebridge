@@ -16,6 +16,7 @@ sealed partial class Review
 
     internal IResult Reset()
     {
+        matches.Clear();
         documents.Clear();
         numbers.Clear();
         conflicts.Clear();
@@ -47,27 +48,35 @@ sealed partial class Review
         _ => "Dieses PDF lässt sich nicht verarbeiten. Bitte eine einseitige Haßfa-Originalrechnung wählen."
     };
 
-    internal async Task<IResult> Read(HttpRequest request, bool append = false)
+    internal async Task<IResult> Read(HttpRequest request, bool append = false, CsvMatch? match = null)
     {
         if (!append) Reset();
         if (documents.Count >= 50) throw new InvalidDataException("Maximal 50 Rechnungen je Stapel.");
-        if (request.ContentType == "application/pdf" && request.ContentLength is > 0 and <= 1048576)
+        if (match != null || request.ContentType == "application/pdf" && request.ContentLength is > 0 and <= 1048576)
         {
             var temp = Directory.CreateTempSubdirectory("InvoiceBridge-");
             try
             {
                 string pdf = Path.Combine(temp.FullName, "source.pdf"), ppm = Path.Combine(temp.FullName, "preview.ppm");
-                await using (var stream = File.Create(pdf)) await request.Body.CopyToAsync(stream, request.HttpContext.RequestAborted);
+                if (match != null)
+                {
+                    using var source = File.OpenRead(match.Path);
+                    if (source.Length is <= 0 or > 1048576) throw new InvalidDataException("Original fehlt oder ist größer als 1 MiB.");
+                    using var target = File.Create(pdf);
+                    await source.CopyToAsync(target, request.HttpContext.RequestAborted);
+                }
+                else await using (var stream = File.Create(pdf)) await request.Body.CopyToAsync(stream, request.HttpContext.RequestAborted);
                 Invoice s;
                 try { s = Invoice.Read(pdf); }
                 catch (InvalidDataException) { throw; }
                 catch { throw new InvalidDataException("Diese Datei ist keine lesbare Haßfa-Originalrechnung."); }
+                match?.Invoice.Verify(s);
                 await Bridge.Render(Pipeline.Tools(), pdf, ppm, "Vorschau", request.HttpContext.RequestAborted);
                 var raster = RgbRaster.Open(ppm);
 #if HASSFA
                 HassfaPackage.VerifyHeader(raster);
 #endif
-                var original = Uri.UnescapeDataString(request.Headers["X-Original-Name"].ToString());
+                var original = match != null ? Path.GetFileName(match.Path) : Uri.UnescapeDataString(request.Headers["X-Original-Name"].ToString());
                 var stem = Path.GetFileNameWithoutExtension(original);
                 if (string.IsNullOrWhiteSpace(stem) || original.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0 ||
                     !original.EndsWith(".pdf", StringComparison.OrdinalIgnoreCase) || original.Length > 253)
@@ -116,7 +125,7 @@ sealed partial class Review
                     s.Terms,
                     date = s.Date.ToString("d"),
                     ordered = s.Ordered.ToString("d"),
-                    delivery = s.Delivery.ToString("d"),
+                    delivery = s.DeliveryDates, original,
                     s.Items,
                     s.Net,
                     s.Gross,

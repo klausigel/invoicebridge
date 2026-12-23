@@ -1,5 +1,16 @@
-InvoiceBridge für Haßfa 1.0.1
+InvoiceBridge für Haßfa 1.1.0
 von KIG Software Solutions
+
+CSV AUS DER WARENWIRTSCHAFT
+
+Unter „PDFs per CSV finden“ eine CSV auswählen oder ablegen. Einmalig
+den lokalen Ordner mit den Originalen festlegen. Unterordner werden
+mit durchsucht. Der Ausgabeordner bleibt davon unabhängig.
+Pro CSV sind bis zu 50 Rechnungen möglich. PDF und CSV werden anhand
+der Rechnungsnummer zugeordnet und miteinander verglichen. Bei fehlenden,
+mehrdeutigen oder abweichenden Daten bleibt die betroffene Zeile gesperrt.
+Steuerbefreite Belege bitte gesondert prüfen. Nur die angehakten Rechnungen
+werden gespeichert. Für den direkten PDF-Import ist keine CSV nötig.
 
 INSTALLATION
 Das Setup im eigenen Windows-Konto öffnen. Windows x64, ein aktueller

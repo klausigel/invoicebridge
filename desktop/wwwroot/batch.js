@@ -74,7 +74,7 @@ function updateBatch(){
     const blocked=batch.filter(r=>r.root.dataset.state==='blocked').length;
     by('batch-count').textContent=[count+' ausgewählt',saved&&saved+' gespeichert',blocked&&blocked+' zurückgestellt'].filter(Boolean).join(' · ');
     by('progress').hidden=true;
-    by('batch-note').textContent=invoice?'Rechnungsnummer anklicken zum Prüfen. Häkchen entfernen, um einzelne Belege auszulassen.':'Keine passende Rechnung gefunden. Bitte andere Originale auswählen.';
+    by('batch-note').textContent=invoice?'Rechnungsnummer anklicken zum Prüfen. Häkchen entfernen, um einzelne Belege auszulassen.':'Keine Rechnung freigegeben. Hinweise in der Liste prüfen und über „Neuer Vorgang“ erneut starten.';
   }
 }
 
@@ -107,32 +107,34 @@ by('retry').onclick=()=>{
   exportBatch();
 };
 
-function startBatch(files){
+function startBatch(files,csv=false){
   if(files.length>50){status('status','Bitte höchstens 50 PDFs auf einmal auswählen.','error');return;}
   invoice=null;
-  by('title').textContent='Stapelverarbeitung';
+  by('title').textContent=csv?'CSV-Abgleich':'Stapelverarbeitung';
   by('drop').hidden=by('hint').hidden=by('columns').hidden=by('review').hidden=true;
   by('another').hidden=by('batch').hidden=false;
-  by('batch-heading').textContent=files.length+' Dateien';
+  by('batch-heading').textContent=files.length+(csv?' Rechnungen aus der CSV':' Dateien');
   by('batch-note').textContent='Rechnungsdaten und Beträge werden geprüft …';
   by('retry').hidden=by('failures').hidden=by('report').hidden=true;
   batch=files.map(entry);
   progress(0,files.length,'gelesen');
-  run('',async()=>{
-    await request('reset');
+  return run('',async()=>{
+    if(!csv)await request('reset');
     for(const [index,file] of files.entries()){
       const row=batch[index];
       mark(row,'running','Wird gelesen …');
       try{
-        if(!fileMedia(by('convert-file'),file)||!file.size||file.size>maxFileSize)
+        if(csv&&file.error)throw Error(file.error);
+        if(!csv&&(!fileMedia(by('convert-file'),file)||!file.size||file.size>maxFileSize))
           throw Error('Bitte eine PDF bis 1 MiB wählen.');
-        const s=await request('append',file);
+        const s=csv?await request('match',{id:file.id}):await request('append',file);
         if(s.duplicate){
           const message=s.conflict?'Gleiche Nummer, abweichender Inhalt. Separat prüfen.':'Identische Kopie · übersprungen';
           if(s.conflict)mark(batch.find(r=>r.data?.id===s.duplicate),'blocked',message);
           mark(row,'blocked',message);
         }else{
           describe(row,s);
+          if(csv){row.label.append(node('small',s.original));mark(row,'ready','Abgeglichen');}
           invoice??=s;
         }
       }catch(e){mark(row,'blocked',e.message);}

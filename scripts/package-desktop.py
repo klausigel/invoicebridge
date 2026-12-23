@@ -17,20 +17,20 @@ internal=args.hassfa_internal
 acceptance=args.hassfa_acceptance
 customer=args.hassfa or internal or acceptance
 
-variant='Pilot101' if pilot else 'Neutral101'
+variant='Pilot110' if pilot else 'Neutral110'
 folder='InvoiceBridge-Hassfa-Test' if pilot else 'InvoiceBridge'
 title='InvoiceBridge - Haßfa TEST' if pilot else 'InvoiceBridge'
 if customer:
-    variant='HassfaInternal101' if internal else 'Hassfa101'
+    variant='HassfaInternal110' if internal else 'Hassfa110'
     folder='InvoiceBridge-Hassfa-Intern' if internal else 'InvoiceBridge-Hassfa'
     title='InvoiceBridge für Haßfa'+(' - INTERN TEST' if internal else '')
 if acceptance:
-    variant='HassfaAbnahme101'
+    variant='HassfaAbnahme110'
     folder='InvoiceBridge-Hassfa-Abnahme'
     title='InvoiceBridge für Haßfa - ABNAHME'
 # Never stage the customer payload or compiler intermediates inside the checkout.
 private = Path(os.environ['LOCALAPPDATA'])/'KIG'/'InvoiceBridge-Paketbau' if args.hassfa or acceptance else None
-work = private/'build'/variant if private else root / 'artifacts' / 'Windows101' / variant
+work = private/'build'/variant if private else root / 'artifacts' / 'Windows110' / variant
 if private and (not private.is_absolute() or private.resolve().is_relative_to(root)):
     raise ValueError('Privater Ausgabeordner erforderlich.')
 pub = work / 'publish'
@@ -161,7 +161,7 @@ def prepare():
         for name in ('LICENSE','THIRD-PARTY-NOTICES.md','licenses','global.json','NuGet.config','Kig.InvoiceBridge.csproj',
                      'packages.lock.json','desktop/wwwroot','desktop/InvoiceBridge.Desktop.csproj','desktop/Erste-Schritte.txt','desktop/Peter.txt',
                      'server/wwwroot/site.css','server/wwwroot/uploads.js','scripts/package-desktop.py',
-                     'scripts/invoicebridge-icon.py','scripts/test-hassfa-browser.cjs','scripts/hassfa-negative.cjs'):
+                     'scripts/invoicebridge-icon.py','scripts/test-hassfa-browser.cjs','scripts/test-csv.cjs','scripts/hassfa-negative.cjs'):
             add(root/name,name)
         if acceptance or args.hassfa:
             add(root/'scripts/hassfa_acceptance.py','scripts/hassfa_acceptance.py')
@@ -195,7 +195,7 @@ def prepare():
             'Windows x64 and the installed VC++ v14 x64 runtime supply the CRT libraries. Microsoft runtime DLLs omitted from Temurin.\n'+
             'Use .NET SDK per global.json. Restore the referenced NuGet packages. For the MSI, stage the vendor tools in .tools as in the repository.\n'+
             ('python scripts/package-desktop.py --hassfa-acceptance\n' if acceptance else 'python scripts/package-desktop.py --hassfa\n' if args.hassfa else 'python scripts/package-desktop.py --hassfa-internal\n' if internal else
-            'dotnet publish desktop/InvoiceBridge.Desktop.csproj -c Release -r win-x64 --self-contained true -p:IncludeLocalInvoiceConfig=false -p:DebugType=None -p:PilotTest='+str(pilot)+' -o artifacts/Windows101/'+variant+'/publish\n'+
+            'dotnet publish desktop/InvoiceBridge.Desktop.csproj -c Release -r win-x64 --self-contained true -p:IncludeLocalInvoiceConfig=false -p:DebugType=None -p:PilotTest='+str(pilot)+' -o artifacts/Windows110/'+variant+'/publish\n'+
             'dotnet tool install wix --version 5.0.2 --tool-path artifacts/Peter09/compiler\npython scripts/package-desktop.py'+(' --pilot-test' if pilot else '')+'\n'))
     for f in files(stage):
         if f.name.lower() in ('appsettings.json','invoicebridge.json','output.json') or f.suffix.lower() in ('.pdf','.log','.pdb','.pfx'):

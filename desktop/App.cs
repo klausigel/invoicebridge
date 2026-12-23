@@ -74,16 +74,20 @@ static class App
         app.UseDefaultFiles();
         app.UseStaticFiles();
 #if HASSFA
-        app.MapPost("/local/first-run", () => Results.Json(new { setup = false, customer = true, conflict }));
+        app.MapPost("/local/first-run", () => Results.Json(new { setup = false, customer = true, conflict, source = conflict == null ? session.SourceFolder() : "" }));
 #elif PILOT_TEST
-        app.MapPost("/local/first-run", () => Results.Json(new { setup = false, pilot = true, conflict }));
+        app.MapPost("/local/first-run", () => Results.Json(new { setup = false, pilot = true, conflict, source = conflict == null ? session.SourceFolder() : "" }));
 #else
         app.MapPost("/local/profile", (ProfileInput data) => session.Profile(data));
-        app.MapPost("/local/first-run", () => Results.Json(new { setup = !session.TestMode && !File.Exists(session.SettingsPath) }));
+        app.MapPost("/local/first-run", () => Results.Json(new { setup = !session.TestMode && !File.Exists(session.SettingsPath), source = session.SourceFolder() }));
         app.MapPost("/local/settings/profile", (ProfileInput data) => session.SaveSettings(data));
 #endif
         app.MapPost("/local/settings", () => session.Settings());
         app.MapPost("/local/settings/output", (FolderSetting data) => session.RememberFolder(data));
+        app.MapPost("/local/source/save", (FolderSetting data) => session.SaveSource(data));
+        app.MapPost("/local/source/browse", () => Review.Browse());
+        app.MapPost("/local/csv", (HttpRequest request) => session.Import(request));
+        app.MapPost("/local/match", (Selection selection, HttpRequest request) => session.Match(selection, request));
         app.MapPost("/local/read", (HttpRequest request) => session.Read(request));
         app.MapPost("/local/reset", () => session.Reset());
         app.MapPost("/local/append", (HttpRequest request) => session.Read(request, true));
@@ -103,7 +107,7 @@ static class App
         const string pipeMode = "--pilot-check";
 #endif
         if (args is [pipeMode, var directory] && Console.IsInputRedirected && Console.IsOutputRedirected && Directory.Exists(directory) &&
-            Directory.EnumerateFileSystemEntries(directory).All(p => Path.GetFileName(p) == "output.json" && File.Exists(p)))
+            Directory.EnumerateFileSystemEntries(directory).All(p => (Path.GetFileName(p) is "output.json" or "source.json") && File.Exists(p)))
         {
             session.TestFolderFile = Path.Combine(directory, "output.json");
 #else

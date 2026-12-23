@@ -69,10 +69,17 @@ static class Pipeline
                 !SellerField("PostcodeCode",seller.Zip) || !SellerField("CityName",seller.City) ||
                 !SellerField("ID",s.TaxId) || (seller.Account.Bic.Length > 0 && !Has("BICID",seller.Account.Bic)))
                 throw new InvalidDataException("Aussteller oder Bankangaben im XML weichen vom Profil ab.");
+            var lines = doc.Descendants().Where(e => e.Name.LocalName == "IncludedSupplyChainTradeLineItem").ToArray();
+            if (lines.Length != s.Items.Count || !lines.Zip(s.Items).All(pair =>
+            {
+                bool Same(string field, string expected) => pair.First.Descendants().Any(n => n.Name.LocalName == field && n.Value == expected);
+                return Same("LineID", pair.Second.Id) && Same("SellerAssignedID", pair.Second.Article) &&
+                    Same("Description", pair.Second.Description) &&
+                    (decimal)pair.First.Descendants().Single(n => n.Name.LocalName == "LineTotalAmount") == pair.Second.Amount;
+            })) throw new InvalidDataException("XML-Positionen oder Lieferscheinzuordnung weichen ab.");
             if (!Has("ID", s.Number) || !Has("DateTimeString", s.Date.ToString("yyyyMMdd")) ||
-               !Has("DateTimeString", s.Delivery.ToString("yyyyMMdd")) || !Has("IssuerAssignedID", s.Order) ||
-               !Has("Content", s.Reference) || !Has("Description", s.Terms) || !Has("IBANID", seller.Account.Iban) ||
-               s.Items.Any(i => !Has("SellerAssignedID", i.Article) || !Has("Description", string.Join("\n", i.Details.Prepend("Einheit: " + i.Unit)))))
+               !doc.Descendants().Where(e => e.Name.LocalName == "ActualDeliverySupplyChainEvent").Descendants().Any(e => e.Name.LocalName == "DateTimeString" && e.Value == s.Deliveries.Max(d => d.Date).ToString("yyyyMMdd")) || !Has("IssuerAssignedID", s.Order) ||
+               s.Deliveries.Any(d => !Has("Content", d.Text)) || !Has("Description", s.Terms) || !Has("IBANID", seller.Account.Iban))
                 throw new InvalidDataException("XML-Referenzen oder Zahlungsdaten weichen ab.");
             using (var pdf = UglyToad.PdfPig.PdfDocument.Open(result))
             {

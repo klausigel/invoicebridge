@@ -10,12 +10,13 @@
 <script defer src="/uploads.js"></script>
 <script defer src="/local.js"></script>
 <script defer src="/batch.js"></script>
+<script defer src="/csv.js"></script>
 <script defer src="/settings.js"></script>
 </head>
 <body>
 <header class="masthead"><div class="shell brand">
   <img src="/InvoiceBridge.png" width="42" height="42" alt="">
-  <span>InvoiceBridge<span class="vendor">von KIG Software Solutions</span></span><span class="version">1.0.1</span><span class="local">● &nbsp; Lokal auf diesem PC</span>
+  <span>InvoiceBridge<span class="vendor">von KIG Software Solutions</span></span><span class="version">1.1.0</span><span class="local">● &nbsp; Lokal auf diesem PC</span>
   <div class="session"><button id="preferences">Einstellungen</button><button id="exit">Beenden</button></div>
 </div></header>
 <main class="shell">
@@ -23,13 +24,32 @@
 <div class="row heading"><div><small>HASSFA &nbsp; / &nbsp; ZUGFeRD</small><h1 id="title">Rechnung umwandeln</h1></div>
 <button class="secondary" id="another" hidden>Neuer Vorgang</button></div>
 <div id="welcome" class="panel row" hidden><div><h2>Haßfa einrichten</h2>Lege vor dem ersten Export einmalig Firma und Bankverbindung fest.</div><button id="setup" class="primary">Stammdaten einrichten</button></div>
+<div id="choices">
 <label class="upload" for="convert-file" id="drop">
   <svg width="66" height="66" viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M37 5H15a4 4 0 0 0-4 4v45a4 4 0 0 0 4 4h30a4 4 0 0 0 4-4V17L37 5Z" fill="white"/><path d="M36 5v13h13M30 46V27m-8 8 8-8 8 8"/></svg>
-  <strong>Eine oder mehrere Rechnungen hier ablegen</strong>
-  <small>Bis zu 50 einseitige Haßfa-PDFs · je maximal 1 MiB</small>
+  <strong>PDFs direkt umwandeln</strong>
+  <small>Eine Rechnung oder bis zu 50 PDFs hier ablegen</small>
   <span class="primary">PDFs auswählen</span>
   <input id="convert-file" type="file" multiple accept=".pdf,application/pdf" aria-label="PDFs auswählen">
 </label>
+<label class="upload" id="csv-drop" for="csv-file">
+  <svg width="66" height="66" viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><rect x="7" y="10" width="46" height="40" rx="4"/><path d="M7 22h46M7 34h22M21 22v28M35 22v6"/><circle cx="45" cy="43" r="13" fill="white"/><path d="m55 53 6 6m-22-16 4 4 8-9"/></svg>
+  <strong>PDFs per CSV finden</strong>
+  <small>CSV aus der Warenwirtschaft hier ablegen</small>
+  <span class="primary">CSV auswählen</span>
+  <input id="csv-file" type="file" accept=".csv,text/csv" aria-label="CSV auswählen">
+</label>
+</div>
+<section class="panel" id="source-panel">
+  <div class="row"><div><b>PDF-Ordner für den CSV-Import</b><div id="source-path"></div></div>
+    <button class="secondary" id="change-source">Ordner festlegen</button></div>
+  <form hidden id="source-form">
+    <label for="source-input">Wo liegen die Originale?</label>
+    <div class="row"><input id="source-input" required placeholder="Ordnerpfad aus dem Explorer einfügen"><button class="secondary" type="button" id="browse-source">Durchsuchen …</button></div>
+    <small>Lokaler Ordner einschließlich Unterordnern. Die Auswahl bleibt auf diesem PC gespeichert.</small>
+    <div class="row"><button id="source-submit" class="primary">Ordner speichern</button><button type="button" id="source-cancel" class="link">Abbrechen</button></div>
+  </form>
+</section>
 <div id="convert-file-message" class="file-message" role="status"></div>
 <p class="status" id="status" role="status"></p>
 <section id="batch" class="panel" hidden>
@@ -80,7 +100,7 @@
     <div class="row bottom"><span id="feedback" role="status" class="status"></span><button class="primary" id="save">ZUGFeRD-PDF speichern</button></div>
   </article>
 </section>
-<p id="hint">Nach der Auswahl kannst du die erkannten Daten mit dem Original vergleichen. Die Originaldatei bleibt unverändert.</p>
+<p id="hint">Einseitige Originale bis 1 MiB · Bis zu 50 Rechnungen · Erst prüfen, dann speichern.</p>
 <dialog id="large"><button id="close" class="secondary">Schließen</button><img alt="Vergrößertes Original"></dialog>
 <details id="licenses">
   <summary>Lizenz und Quellcode</summary>

@@ -11,11 +11,15 @@ using Kig.InvoiceBridge;
 record Seller(string Name, string Street, string Zip, string City, PaymentDetails Account);
 record Item(string Id, decimal Quantity, string Unit, string Article, decimal Price, decimal Amount)
 {
+    public string DispatchText { get; set; } = "";
+    public string Description => string.Join("\n", Details.Prepend("Einheit: " + Unit).Concat(DispatchText == "" ? [] : new[] { DispatchText }));
     public List<string> Details { get; } = [];
 }
 sealed class Invoice
 {
-    internal string OutputName = "";
+    internal string OrderLine = "", OutputName = "", Customer = "", BuyerLine = "";
+    internal List<(string Number, DateTime Date, string Text)> Deliveries = [];
+    internal string DeliveryDates => string.Join(", ", Deliveries.Select(d => d.Date.ToString("dd.MM.yyyy")).Distinct());
     internal string[] OtherReferences = [];
     internal string Supplier = "", Number = "", Buyer = "", Street = "", Zip = "", City = "", TaxId = "", Order = "", Dispatch = "", Reference = "", Terms = "";
     internal DateTime Date, Ordered, Delivery;
@@ -51,7 +55,8 @@ sealed class Invoice
             Check(Regex.IsMatch(value, @"^\d{1,3}(?:\.\d{3})*,\d{2} €$"), "Eurobetrag");
             return decimal.Parse(value[..^2], De);
         }
-        Check(Col(650, 360, 450) == "Rechnung" && Col(627, 360, 450) == "Datum:" && Col(605, 360, 450) == "Bestelldatum:" &&
+        bool continuedOrder = Col(605,360,450) == "" && Col(605,450) != "" && Col(594,360,450) == "Bestelldatum:";
+        Check(Col(650, 360, 450) == "Rechnung" && Col(627, 360, 450) == "Datum:" && (continuedOrder || Col(605, 360, 450) == "Bestelldatum:") &&
             Col(616, 360, 450).StartsWith("Bestell") && Col(42) == "1 / 1", "Haßfa-Rechnungskopf oder Seitenzahl");
 #if PILOT_TEST
         Check(Col(740) == PilotTestProfile.Seed.Name && !rows.Keys.Any(y => y > 685 && y != 740),
@@ -62,36 +67,56 @@ sealed class Invoice
         s.Number = Col(650, 450);
         Check(Regex.IsMatch(s.Number, @"^[0-9]{5}$"), "Rechnungsnummer");
         s.Date = Day(Col(627, 450));
-        s.Order = Col(616, 450);
-        s.Ordered = Day(Col(605, 450));
+        s.OrderLine = Col(616, 450);
+        s.Order = s.OrderLine + (continuedOrder ? " " + Col(605,450) : "");
+        s.Ordered = Day(Col(continuedOrder ? 594 : 605, 450));
 #if HASSFA
         Check((Col(550,360,450) == "Steuernummer:") != (Col(561,360,450) == "Steuernummer:"),
             "Eindeutige Steuernummer im Rechnungskopf");
 #endif
         s.TaxId = Col(550, 360, 450) == "Steuernummer:" ? Col(550, 450) : Col(561, 360, 450) == "Steuernummer:" ? Col(561, 450) : "";
-        Check(s.Order != "" && Regex.IsMatch(s.TaxId, @"^\d+/\d+/\d+$"), "Bestellung oder Steuernummer");
+        Check(s.OrderLine != "" && Regex.IsMatch(s.TaxId, @"^\d+/\d+/\d+$"), "Bestellung oder Steuernummer");
+        if (page.Text.Contains("Steuerbefreit", StringComparison.OrdinalIgnoreCase))
+            throw new InvalidDataException("Steuerbefreiter Beleg. Bitte Befreiungsgrund und Lieferland fachlich prüfen. Kein Export mit 19 %.");
         var address = new[] { 677, 665, 652, 640 }.Select(y => Col(y, 0, 350)).Where(x => x != "").ToArray();
         Check(address.Length >= 3 && Regex.IsMatch(address[^1], @"^\d{5} .+$"), "deutsche Empfängeranschrift");
-        s.Buyer = string.Join(" ", address[..^2]);
+        s.BuyerLine = address[0]; s.Buyer = string.Join(" ", address[..^2]);
         s.Street = address[^2]; s.Zip = address[^1][..5]; s.City = address[^1][6..];
-        s.Reference = Col(480);
-        var m = Regex.Match(s.Reference, @"^Lieferschein-Nr.: (\d+) vom (\d{2}\.\d{2}\.\d{4}) / .+ \(Leistungsdatum\)$");
-        Check(m.Success && Col(594, 360, 450) == "Lieferanten-Nr.:", "Lieferschein und Leistungsdatum");
-        s.Supplier = Col(594, 450); s.Dispatch = m.Groups[1].Value; s.Delivery = Day(m.Groups[2].Value);
-        Check(s.Supplier != "", "Lieferantennummer");
-        s.OtherReferences = new[] { 583, 572, 561 }.Where(y => Col(y, 360, 450) != "Steuernummer:").Select(y => Col(y, 360, 450) + " " + Col(y, 450)).ToArray();
+        void Dispatch(string text)
+        {
+            var match = Regex.Match(text, @"^Lieferschein-Nr.: (\d+) vom (\d{2}\.\d{2}\.\d{4}) / .+ \(Leistungsdatum\)$");
+            Check(match.Success && !s.Deliveries.Any(d => d.Number == match.Groups[1].Value), "Lieferschein und Leistungsdatum");
+            s.Deliveries.Add((match.Groups[1].Value, Day(match.Groups[2].Value), text));
+        }
+        Dispatch(Col(480));
+        s.Dispatch = s.Deliveries[0].Number; s.Delivery = s.Deliveries[0].Date;
+        var refs = new[] { 594, 583, 572, 561 }.Where(y => Col(y, 360, 450) is not ("Steuernummer:" or "Bestelldatum:") && Col(y,360) != "").ToArray();
+        foreach (int y in refs)
+        {
+            if (Col(y,360,450) == "Lieferanten-Nr.:") s.Supplier = Col(y,450);
+            if (Col(y,360,450) == "Kunden-Nr.:") s.Customer = Col(y,450);
+        }
+        s.OtherReferences = refs.Where(y => Col(y,360,450) != "Lieferanten-Nr.:").Select(y => Col(y,360,450) + " " + Col(y,450)).ToArray();
+        int lastDispatchStart = 0;
         int state = 0;
         foreach (int y in rows.Keys.Where(y => y < 480 && y > 45).OrderDescending())
         {
             string row = Col(y), label = Col(y, 290, 410);
             if (row == "") continue;
-            if (state == 0 && Regex.IsMatch(Col(y, 0, 105), @"^\d+$"))
+            if (state == 0 && row.StartsWith("Lieferschein-Nr.:"))
+            {
+                Check(s.Items.Count > lastDispatchStart, "Lieferschein ohne Position");
+                lastDispatchStart = s.Items.Count;
+                Dispatch(row);
+            }
+            else if (state == 0 && Regex.IsMatch(Col(y, 0, 105), @"^\d+$"))
             {
                 var qty = Col(y, 105, 149);
                 Check(Regex.IsMatch(qty, @"^[0-9]+(?:,[0-9]+)?$"), "Mengenangabe");
                 var item = new Item(Col(y, 0, 105), decimal.Parse(qty, De), Col(y, 149, 190), Col(y, 190, 410), Money(Col(y, 410, 490)), Money(Col(y, 490)));
                 Check(item.Quantity > 0 && item.Article != "" && (item.Unit == "Stck" || item.Unit == "ea" && item.Quantity == 1)
                     && Math.Round(item.Price * item.Quantity, 2, MidpointRounding.AwayFromZero) == item.Amount, "Position, Einheit oder Einzelpreis");
+                item.DispatchText = s.Deliveries[^1].Text;
                 s.Items.Add(item);
             }
             else if (state == 0 && s.Items.Count > 0 && Col(y, 0, 190) == "" && Col(y, 190, 205) != "" && !row.Contains('€'))
@@ -111,6 +136,9 @@ sealed class Invoice
             else if (state == 6 && Col(y, 0, 170) == ".") { s.Terms += "\n" + Col(y, 170); state = 7; }
             else Check(false, "unerwartete Zeile im Positions- oder Summenbereich");
         }
+        Check(s.Items.Count > lastDispatchStart, "Lieferschein ohne Position");
+        s.Reference = string.Join("\n", s.Deliveries.Select(d => d.Text));
+        if (s.Deliveries.Count == 1) foreach (var item in s.Items) item.DispatchText = "";
         Check(state >= 6 && s.Terms != "" && s.Items.Count > 0 && s.Items.All(i => i.Details.Count > 0)
             && s.Items.DistinctBy(i => i.Id).Count() == s.Items.Count, "Positionen und Zahlungsbedingungen");
         Check(s.Items.Sum(i => i.Amount) + s.Freight == s.Net && Math.Round(s.Net * .19m, 2, MidpointRounding.AwayFromZero) == s.Tax && s.Net + s.Tax == s.Gross, "Nettosumme, Steuer oder Gesamtbetrag");
@@ -121,13 +149,16 @@ sealed class Invoice
     {
         var doc = InvoiceDescriptor.CreateInvoice(Number, Date, CurrencyCodes.EUR);
         doc.Type = InvoiceType.Invoice;
-        doc.SetSeller(seller.Name, seller.Zip, seller.City, seller.Street, CountryCodes.DE, id: Supplier);
+        // A missing buyer-assigned supplier number must not become a fictitious
+        // number. Use the verified fiscal identifier as an unqualified seller ID.
+        doc.SetSeller(seller.Name, seller.Zip, seller.City, seller.Street, CountryCodes.DE, id: Supplier == "" ? TaxId : Supplier);
         doc.AddSellerTaxRegistration(TaxId, TaxRegistrationSchemeID.FC);
         doc.SetBuyer(Buyer, Zip, City, Street, CountryCodes.DE);
         doc.SetBuyerOrderReferenceDocument(Order, Ordered);
-        doc.SetDeliveryNoteReferenceDocument(Dispatch, Delivery);
-        doc.ActualDeliveryDate = Delivery;
-        doc.AddNote(Reference);
+        if (Deliveries.Count == 1) doc.SetDeliveryNoteReferenceDocument(Dispatch, Delivery);
+        // BT-72 records completion. Keep all original references and dates per line.
+        doc.ActualDeliveryDate = Deliveries.Max(d => d.Date);
+        foreach (var delivery in Deliveries) doc.AddNote(delivery.Text);
         foreach (var note in OtherReferences) doc.AddNote(note);
         doc.AddNote($"Bestellung {Order} vom {Ordered:dd.MM.yyyy}");
         doc.AddTradePaymentTerms(Terms);
@@ -136,7 +167,7 @@ sealed class Invoice
         doc.SetPaymentMeans(PaymentMeansTypeCodes.SEPACreditTransfer);
         doc.AddCreditorFinancialAccount(bank.Iban, bank.Bic, name: bank.Beneficiary);
         foreach (var i in Items)
-            doc.AddTradeLineItem(lineID: i.Id, name: i.Details[0], description: string.Join("\n", i.Details.Prepend("Einheit: " + i.Unit)), sellerAssignedID: i.Article,
+            doc.AddTradeLineItem(lineID: i.Id, name: i.Details[0], description: i.Description, sellerAssignedID: i.Article,
                 netUnitPrice: i.Price, unitCode: i.Unit == "Stck" ? QuantityCodes.H87 : QuantityCodes.C62, unitQuantity: 1, billedQuantity: i.Quantity,
                 lineTotalAmount: i.Amount, taxType: TaxTypes.VAT, categoryCode: TaxCategoryCodes.S, taxPercent: 19);
         if (Freight > 0) doc.AddTradeCharge(null, CurrencyCodes.EUR, Freight, "Porto und Verpackung", TaxTypes.VAT, TaxCategoryCodes.S, 19);

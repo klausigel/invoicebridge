@@ -67,12 +67,13 @@ function renderDetails(s){
   by('preview').src='data:image/png;base64,'+s.preview;
   by('buyer').textContent=[s.buyer,s.street,s.zip+' '+s.city].join('\n');
   list('facts',[['Rechnungsdatum',s.date],['Leistungsdatum',s.delivery],['Bestellung',s.order+' vom '+s.ordered]]);
-  by('refs').textContent=[s.reference,'Lieferanten-Nr. '+s.supplier,'Steuernummer '+s.taxId,...s.otherReferences].join('\n');
+  by('refs').textContent=[s.reference,s.supplier?'Lieferanten-Nr. '+s.supplier:'Verkäuferkennung: geprüfte Steuernummer','Steuernummer '+s.taxId,...s.otherReferences].filter(Boolean).join('\n');
   by('items').replaceChildren(...s.items.map(i=>{
     const row=node('div','');row.className='item';
     const heading=node('div','');heading.className='row';
     heading.append(node('b',i.article),node('span',money(i.amount)));
     row.append(heading,node('small',i.quantity+' '+i.unit+' × '+money(i.price)+(i.unit==='Stck'?'':' · als eine Abrechnungseinheit')));
+    if(i.dispatchText)row.append(node('small',i.dispatchText));
     if(i.details.length>2){
       const details=node('details','');details.append(node('summary',i.details[0]),node('p',i.details.slice(1).join('\n')));row.append(details);
     }else row.append(node('div',i.details.join(' · ')));
@@ -94,6 +95,10 @@ function show(s){
 }
 enableUploads(['convert-file'],input=>{
   if(busy)return;
+  if(input.files.length){
+    pendingCsv=null;
+    by('source-form').hidden=true;
+  }
   if(input.files.length>1){
     const files=Array.from(input.files);
     input.value='';
@@ -114,6 +119,8 @@ enableUploads(['convert-file'],input=>{
 by('another').onclick=()=>run('',async()=>{
   await request('reset');
   clearBatch();
+  pendingCsv=null;
+  by('source-form').hidden=true;
   by('convert-file').value='';
   by('profile').reset();
   by('destination').hidden=true;

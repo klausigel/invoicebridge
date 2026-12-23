@@ -43,7 +43,7 @@ const {chromium}=require('playwright'),fs=require('fs'),path=require('path'),os=
    stage='settings before first invoice';
    await loc('preferences').click();
    await loc('standard-path').waitFor();
-   if(!(await loc('diagnosis').textContent()).includes('1.0.1') || await loc('standard-path').inputValue()!==dir)throw Error();
+   if(!(await loc('diagnosis').textContent()).includes('1.1.0') || await loc('standard-path').inputValue()!==dir)throw Error();
    await loc('standard-path').fill('relative');
    await page.locator('#standard button').first().click();
    await page.waitForSelector('#setting-status[data-state=error]');

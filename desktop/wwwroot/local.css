@@ -80,3 +80,17 @@ body:not([data-busy]) button:disabled{cursor:default}
 .brand .vendor{display:block;font:normal 12px/1.45 'Segoe UI',sans-serif;letter-spacing:0}
 #pilot{background:#fff3ce;color:#693f00;padding:12px 16px;border-radius:10px;margin:12px 0}
 .pilot #master,.pilot #edit{display:none!important}
+
+#choices{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1.2rem}
+#choices .upload{padding:clamp(2rem,6vh,4rem) 1rem;margin:0;align-content:center}
+#choices .upload[data-dragging]{background:#e2f6f1;border-color:var(--accent)}
+#choices .upload small{line-height:1.5;text-transform:none;letter-spacing:normal}
+#source-panel{margin-top:1.2rem;padding:1.2rem 1.5rem}
+#source-panel .row{flex-wrap:wrap;gap:.8rem}
+#source-panel .row>div{min-width:0;flex:1 1 16rem}
+#source-path{overflow-wrap:anywhere;color:var(--muted);margin-top:.25rem}
+#source-form{margin-top:1rem}
+#source-form .row{margin:.65rem 0}
+#source-input{flex:1 1 16rem;min-width:0}
+body:has(#drop[hidden]) :is(#choices,#source-panel){display:none}
+@media(max-width:740px){#choices{grid-template-columns:1fr}#choices .upload{padding:1rem}#choices svg{height:40px}#choices .upload strong{font-size:1.15rem}}

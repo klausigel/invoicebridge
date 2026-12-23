@@ -16,8 +16,8 @@ using System.Windows.Forms;
 [assembly: AssemblyTitle("InvoiceBridge für Haßfa – Setup")]
 [assembly: AssemblyProduct("InvoiceBridge für Haßfa")]
 [assembly: AssemblyCompany("KIG Software Solutions")]
-[assembly: AssemblyVersion("1.0.1.0")]
-[assembly: AssemblyFileVersion("1.0.1.0")]
+[assembly: AssemblyVersion("1.1.0.0")]
+[assembly: AssemblyFileVersion("1.1.0.0")]
 
 sealed class Setup : Form
 {
@@ -25,8 +25,8 @@ sealed class Setup : Form
     const string MicrosoftUrl = "https://download.visualstudio.microsoft.com/download/pr/c5d455ba-0384-409f-a5c4-c8faba4b0205/7ACA0477C32519E54D888102ECF02495C8C05F83D61858A73BF75958DDC29835/VC_redist.x64.exe";
     const string RuntimeHash = "7ACA0477C32519E54D888102ECF02495C8C05F83D61858A73BF75958DDC29835";
     const long RuntimeSize = 18863152;
-    const string MsiHash = "8FFDE90F8E2F381BE84DE6384B0DA5918EEE08DA3657B56B30AA9CC85AEEF4D0";
-    const long MsiSize = 438664158;
+    const string MsiHash = "6EF24CD157160D475D87D4032983C1CDC230D12A832FD29D51F004BA19088AAF";
+    const long MsiSize = 438684798;
     static readonly Version Minimum = new Version(14,40,0,0);
     readonly Label message = new Label();
     readonly Button next = new Button(), cancel = new Button();
@@ -61,7 +61,7 @@ sealed class Setup : Form
             Image=Image.FromStream(Assembly.GetExecutingAssembly().GetManifestResourceStream("Logo")) };
         Place(picture,24,22,56,56);
         Place(new Label {Text=Product,Font=new Font("Segoe UI",18,FontStyle.Bold),ForeColor=Petrol},95,17,458,40);
-        Place(new Label {Text="von KIG Software Solutions    ·    1.0.1",ForeColor=Petrol},98,55,442,28);
+        Place(new Label {Text="von KIG Software Solutions    ·    1.1.0",ForeColor=Petrol},98,55,442,28);
         Place(message,26,102,516,114);
         Place(bar,28,219,508,6);
         next.BackColor=Petrol; next.ForeColor=Color.White; next.FlatStyle=FlatStyle.Flat;
@@ -206,7 +206,7 @@ sealed class Setup : Form
         var folder=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
             "KIG","Setup-"+Guid.NewGuid().ToString("N"));
         var runtime=Path.Combine(folder,"VC_redist.x64.exe");
-        var msi=Path.Combine(folder,"InvoiceBridge-Hassfa-1.0.1-win-x64.msi");
+        var msi=Path.Combine(folder,"InvoiceBridge-Hassfa-1.1.0-win-x64.msi");
         bool fetching=false;
         try
         {

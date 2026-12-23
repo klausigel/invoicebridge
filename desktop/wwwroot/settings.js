@@ -81,7 +81,7 @@ by('master-form').onsubmit=e=>{
   });
 };
 by('setup').onclick=()=>by('preferences').click();
-request('first-run').then(result=>{
+startup.then(result=>{
   by('welcome').hidden=!result.setup;
   if(result.customer){
     document.body.classList.add('pilot');
