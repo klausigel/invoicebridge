@@ -1,4 +1,5 @@
 <Solution>
   <Project Path="Kig.InvoiceBridge.csproj" />
   <Project Path="server/InvoiceBridge.Http.csproj" />
+  <Project Path="desktop/InvoiceBridge.Desktop.csproj" />
 </Solution>

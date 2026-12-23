@@ -88,7 +88,7 @@ def service(args, profiles, port=0, failure=False, break_validation=False, sessi
         for file in args.publish.iterdir():
             if file.is_file() and (file.suffix == '.dll' or file.name.endswith(('.deps.json', '.runtimeconfig.json'))):
                 files['app/' + file.name] = file
-        for name in ('index.html', 'site.css', 'site.js'):
+        for name in ('index.html', 'site.css', 'uploads.js', 'site.js'):
             asset = args.publish / 'wwwroot' / name
             if asset.is_file():
                 files['app/wwwroot/' + name] = asset
@@ -338,7 +338,7 @@ def verify_qr(container, result, expected):
 
 def verify_web(container, port, profile, input_pdf, hybrid, invoice_xml, graphic_pdf):
     key = profile['apiKey']
-    for name in ('/', '/site.css', '/site.js'):
+    for name in ('/', '/site.css', '/uploads.js', '/site.js'):
         result = request(port, route=name)
         require(result[0] == 200 and key.encode() not in result[2], 'public web assets: ' + name)
     for route, media, body in (('/v1/validate', 'application/pdf', hybrid), ('/v1/payment/read', 'application/xml', invoice_xml),

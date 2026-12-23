@@ -1,0 +1,35 @@
+InvoiceBridge für Haßfa 1.0.1
+von KIG Software Solutions
+
+INSTALLATION
+Das Setup im eigenen Windows-Konto öffnen. Windows x64, ein aktueller
+Browser und Microsoft Visual C++ v14 (x64) ab Version 14.40 werden benötigt.
+Die Anwendung arbeitet offline. Java, .NET und Prüfwerkzeuge sind enthalten.
+Das Setup enthält vertrauliche Stammdaten. Bitte nicht weitergeben.
+
+RECHNUNGEN ERSTELLEN
+1. Im Startmenü „InvoiceBridge für Haßfa“ öffnen. Die lokale Anwendung
+   startet im Browser. Die Stammdaten sind bereits eingerichtet.
+2. Bis zu 50 einseitige Originalrechnungen im Haßfa-Format hineinziehen
+   oder „PDFs auswählen“ anklicken. Jede PDF darf maximal 1 MiB groß sein.
+3. Daten und Beträge mit dem Original vergleichen. Im Stapel die jeweilige
+   Rechnungsnummer anklicken. Bei Abweichungen die Rechnung abwählen.
+4. Speicherort prüfen. „Ändern“ speichert den Ordner dauerhaft.
+   Die Vorgabe ist InvoiceBridge-Hassfa\Ausgabe im eigenen Benutzerordner.
+5. „ZUGFeRD-PDF speichern“ oder „Auswahl konvertieren“ anklicken.
+   Die Prüfung abwarten. „Ordner öffnen“ zeigt die fertigen Rechnungen.
+
+Aus Rechnung.pdf wird Rechnung-E.pdf. Die Originale bleiben unverändert.
+Ist der Name schon vergeben, bitte einen anderen Ausgabeordner wählen.
+„Neuer Vorgang“ leert die Auswahl. „Beenden“ schließt die Anwendung.
+
+BEI PROBLEMEN
+Nur Originale mit dem vereinbarten Briefkopf verwenden. Bei abweichenden
+Stammdaten oder einem neuen Briefkopf bitte KIG Software Solutions ansprechen.
+Im Stapel zeigt der Fehlerbericht, welche Rechnungen noch offen sind.
+„Nur Fehler wiederholen“ verarbeitet die fehlgeschlagenen Einträge erneut.
+
+LIZENZ
+InvoiceBridge steht unter der GNU AGPL Version 3 oder später. Lizenztext
+und Quellen befinden sich im Installationsordner unter
+%LOCALAPPDATA%\InvoiceBridge-Hassfa in LICENSE.txt und Quellen-und-Lizenzen.zip.

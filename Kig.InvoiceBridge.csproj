@@ -8,7 +8,7 @@
     <RootNamespace>Kig.InvoiceBridge</RootNamespace>
     <AppHostDotNetSearch>AppRelative</AppHostDotNetSearch>
     <AppHostRelativeDotNet>runtime</AppHostRelativeDotNet>
-    <DefaultItemExcludes>$(DefaultItemExcludes);artifacts/**;server/**</DefaultItemExcludes>
+    <DefaultItemExcludes>$(DefaultItemExcludes);artifacts/**;server/**;desktop/**</DefaultItemExcludes>
     <RestorePackagesPath>$(MSBuildThisFileDirectory).packages</RestorePackagesPath>
     <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
   </PropertyGroup>
@@ -19,6 +19,7 @@
   </ItemGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="InvoiceBridge.Http" />
+    <InternalsVisibleTo Include="InvoiceBridge.Desktop" />
     <None Update="invoicebridge.json" Condition="'$(IncludeLocalInvoiceConfig)' != 'false'" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <None Update="invoicebridge.example.json" Condition="'$(IncludeLocalInvoiceConfig)' != 'false'" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>

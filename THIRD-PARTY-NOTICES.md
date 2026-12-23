@@ -1,6 +1,6 @@
 # Lizenzen und Quellen
 
-Eigener Code in diesem POC: SPDX `AGPL-3.0-or-later`. Vollständiger Lizenztext in
+InvoiceBridge einschließlich Desktop-App: SPDX `AGPL-3.0-or-later`. Vollständiger Lizenztext in
 `LICENSE`. Quelltextbereitstellung und Einhaltung der nötigen Lizenzbedingungen
 sind von Klaus für diesen Weg freigegeben. Ein CLI-Prozessaufruf wird nicht als
 pauschale Umgehung von Copyleft-Pflichten behandelt.
@@ -17,7 +17,13 @@ pauschale Umgehung von Copyleft-Pflichten behandelt.
 Mustang enthält unter anderem PDFBox, veraPDF-Bibliotheken, Saxon-HE und
 EN16931-Prüfarbeitsstände. Die Original-NOTICE listet diese und ihre jeweiligen
 Lizenzen; Apache-2.0 ist keine pauschale Lizenz für sämtliche gebündelten Inhalte.
-Die Hersteller-NOTICE enthält selbst eine EUPL-Versionsangabe; sie bleibt als
+Die Angabe „EUPL 2.0“ in der Mustang-NOTICE ist für die beiden eingebetteten
+EN-16931-Regelsätze nicht maßgeblich. CII und UBL entsprechen nach Normalisierung
+der Zeilenenden der Version 1.3.16, EUPL 1.2, © Europäische Union.
+Lizenztext in `licenses/EN16931-EUPL-1.2.txt`, Quellen in
+`sources/en16931-cii-1.3.16.zip` und `sources/en16931-ubl-1.3.16.zip`.
+Originalquelle https://github.com/ConnectingEurope/eInvoicing-EN16931/releases/tag/validation-1.3.16
+Die Hersteller-NOTICE bleibt als
 Originalhinweis unverändert und ist nicht als eigene juristische Einordnung zu
 verstehen. Zusätzliche im JAR vorhandene Hinweise sind unter `licenses/mustang-jar`
 bewahrt. Entsprechende Hinweise der veraPDF-JARs unter `licenses/verapdf-jars`.
@@ -30,7 +36,15 @@ Vor Weitergabe von Binärdateien sind die AGPL-Pflichten für Corresponding Sour
 zu erfüllen; ein Downloadlink allein wird hier nicht als vollständige Übergabe
 bezeichnet. Keine Weitergabe ist erfolgt.
 
-Das Deploymentpaket ergänzt eine portable .NET-10.0.14-Laufzeit aus den
+Die Desktop-MSI 1.0.1 verwendet die Windows-x64-Runtime-Pakete Microsoft.NETCore.App,
+Microsoft.WindowsDesktop.App und Microsoft.AspNetCore.App 10.0.15 unter MIT.
+Die Paketmetadaten und Lizenztexte liegen im Quellarchiv unter `licenses/dotnet`.
+Die Desktop-MSI 1.0.1 enthält keine separaten Microsoft-CRT-Dateien.
+Die Microsoft-Bibliotheken für VC++ und die Universal CRT wurden aus der
+Temurin-Dateiauswahl ausgenommen. Java und Ghostscript verwenden die auf
+dem Zielgerät installierten Laufzeitdateien.
+
+Das frühere CLI-Deploymentpaket ergänzt eine portable .NET-10.0.14-Laufzeit aus den
 ausdrücklich MIT-lizenzierten offiziellen NuGet-Paketen
 `Microsoft.NETCore.App.Runtime.win-x64` und dem veröffentlichten AppHost aus
 `Microsoft.NETCore.App.Host.win-x64`. Die NuGet-Metadaten, MIT-Lizenztexte und
@@ -38,14 +52,12 @@ Third-Party-Notices werden unter `licenses/dotnet` unverändert beigefügt. Das
 anders lizenzierte Microsoft-Runtime-ZIP und die installierte Oracle-Java-
 Laufzeit werden nicht in das Paket kopiert.
 
-Java im Paket: unverändertes Eclipse Temurin JRE 21.0.13+9, GPLv2 mit Classpath
+Java im Paket: Eclipse Temurin JRE 21.0.13+9, GPLv2 mit Classpath
 Exception. Original-`NOTICE` und `legal` bleiben unter `tools/java` erhalten,
 das passende offizielle Quellarchiv liegt unter `sources`. Die gehashten
 Herstellerarchive und Metadaten verbleiben außerdem lokal unter `.tools`.
 Quellen der eingebetteten veraPDF-Versionen und Saxon-HE 12.8/12.10 sowie der
-Mustang-2.26.0-Quellbaum werden ebenfalls beigefügt. Dies erfüllt die Vorbereitung
-einer unveränderten Weitergabe mit Quellen/Hinweisen, ohne einen zusätzlichen
-kommerziellen Vertrag abzuschließen oder eine Haftungsfreistellung zu akzeptieren.
+Mustang-2.26.0-Quellbaum werden ebenfalls beigefügt. Die Quellenbeigabe allein ist keine Freigabe zur Weitergabe.
 
 Python, Pillow, pypdf, Poppler, SDK und 7-Zip sind nur Werkzeuge zur Entwicklung
 und zusätzlichen QA auf diesem Desktop. Sie werden nicht weiterverteilt und

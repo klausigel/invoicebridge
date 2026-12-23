@@ -1,0 +1,45 @@
+InvoiceBridge 1.0.1  |  Haßfa  |  Windows x64
+
+INSTALLATION
+
+1. InvoiceBridge-1.0.1-win-x64.msi im eigenen Windows-Konto öffnen.
+2. Nach der Installation im Startmenü „InvoiceBridge“ aufrufen.
+3. Der Standardbrowser öffnet eine lokale Seite. Edge oder Chrome verwenden.
+   Java, .NET und die Prüfwerkzeuge sind enthalten. Internet ist nicht nötig.
+
+EINMALIG EINRICHTEN
+
+Auf „Stammdaten einrichten“ klicken. Steuernummer mit Schrägstrichen,
+vollständigen Firmennamen, Anschrift, IBAN und BIC mit den bestätigten
+Firmendaten abgleichen und speichern. Die Firma muss Kontoinhaber sein.
+Bei Abweichungen bitte nicht exportieren. Bereits gespeicherte Einstellungen
+bleiben bei der Installation erhalten.
+
+Unter „Einstellungen“ kann ein vorhandener lokaler Ordner dauerhaft als
+Ziel festgelegt werden. Die Vorgabe ist der Ordner InvoiceBridge\Ausgabe
+im persönlichen Windows-Benutzerordner.
+
+RECHNUNGEN UMWANDELN
+
+Eine PDF oder bis zu 50 PDFs gemeinsam ablegen. Die Anwendung unterstützt
+die einseitige Haßfa-Standardrechnung mit 19 % Umsatzsteuer bis 1 MiB je Datei.
+Im Stapel öffnet die Rechnungsnummer die Vorschau. Original und Daten vor
+dem Speichern vergleichen. Nicht passende Belege abwählen.
+
+„ZUGFeRD-PDF speichern“ oder „Auswahl konvertieren“ startet die Prüfung.
+„Ändern“ speichert das Ziel auch für den nächsten Start.
+„Neuer Vorgang“ kehrt zur Ablagefläche zurück. Der Originalname erhält
+vor der Dateiendung den Zusatz -E.
+„Ordner öffnen“ zeigt die fertigen PDFs. Vorhandene Dateien bleiben erhalten.
+Bei Fehlern den Fehlerbericht prüfen, die Ursache beheben und gegebenenfalls
+„Nur Fehler wiederholen“ wählen. Vor dem Schließen das Ergebnis abwarten.
+
+BEENDEN UND DEINSTALLIEREN
+
+Mit „Beenden“ den lokalen Prozess schließen. Unter Windows in den Einstellungen
+bei den installierten Apps „InvoiceBridge“ deinstallieren. Rechnungen und die
+persönliche Konfiguration bleiben erhalten. Die Konfiguration liegt lokal im
+Klartext unter %LOCALAPPDATA%\KIG\InvoiceBridge\config. Nicht weitergeben.
+
+Die Anwendung ist eine lokale Testversion. Vor dem produktiven Einsatz
+die Stammdaten und die Ausgabe im Zielsystem fachlich abnehmen.

@@ -1,0 +1,52 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <Version>1.0.1</Version>
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
+    <Product>InvoiceBridge</Product>
+    <Company>KIG Software Solutions</Company>
+    <AssemblyTitle>InvoiceBridge</AssemblyTitle>
+    <ApplicationIcon>wwwroot\InvoiceBridge.ico</ApplicationIcon>
+    <DefineConstants Condition="'$(PilotTest)' == 'true'">$(DefineConstants);PILOT_TEST</DefineConstants>
+    <AssemblyTitle Condition="'$(PilotTest)' == 'true'">InvoiceBridge - Haßfa TEST</AssemblyTitle>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWindowsForms>true</UseWindowsForms>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(HassfaEdition)' != ''">
+    <DefineConstants>$(DefineConstants);HASSFA</DefineConstants>
+    <Product>InvoiceBridge für Haßfa</Product>
+    <Product Condition="'$(HassfaEdition)' == 'Internal'">InvoiceBridge für Haßfa - INTERN TEST</Product>
+    <Product Condition="'$(HassfaEdition)' == 'Acceptance'">InvoiceBridge für Haßfa - ABNAHME</Product>
+    <DefineConstants Condition="'$(HassfaEdition)' == 'Acceptance'">$(DefineConstants);HASSFA_ACCEPTANCE</DefineConstants>
+    <AssemblyTitle>$(Product)</AssemblyTitle>
+    <DefineConstants Condition="'$(HassfaEdition)' == 'Internal'">$(DefineConstants);HASSFA_INTERNAL</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(HassfaEdition)' != ''">
+    <EmbeddedResource Include="$(HassfaSeed)" LogicalName="InvoiceBridge.Profile" />
+  </ItemGroup>
+  <Target Name="CheckHassfaRelease" BeforeTargets="PrepareForBuild;CoreCompile;Publish" Condition="'$(HassfaEdition)' != ''">
+    <Error Condition="('$(HassfaEdition)' != 'Internal' And '$(HassfaEdition)' != 'Acceptance' And '$(HassfaEdition)' != 'Customer') Or '$(PilotTest)' == 'true'"
+           Text="Unzulässige Kombination von Paketvarianten." />
+    <GetFileHash Files="$(HassfaSeed)" Algorithm="SHA256">
+      <Output TaskParameter="Hash" PropertyName="_SeedDigest" />
+    </GetFileHash>
+    <ReadLinesFromFile Condition="'$(HassfaEdition)' == 'Acceptance'" File="$(LOCALAPPDATA)\KIG\InvoiceBridge-Paketbau\Abnahme\freigabe.sha256">
+      <Output TaskParameter="Lines" ItemName="HassfaApproval" />
+    </ReadLinesFromFile>
+    <ReadLinesFromFile Condition="'$(HassfaEdition)' == 'Customer'" File="$(LOCALAPPDATA)\KIG\InvoiceBridge-Paketbau\Peter\freigabe.sha256">
+      <Output TaskParameter="Lines" ItemName="HassfaApproval" />
+    </ReadLinesFromFile>
+    <Error Condition="('$(HassfaEdition)' == 'Acceptance' Or '$(HassfaEdition)' == 'Customer') And ('$(_SeedDigest)' != '@(HassfaApproval)' Or '$(_SeedDigest)' == '' Or '$(_SeedDigest)' == 'E639E9EABDFCF8C7BD3B5F48D14D3323E9738FE6A3975482D0EF417DB594E239')"
+           Text="Paketprofil fehlt oder weicht von der fachlichen Freigabe ab." />
+    <Error Condition="'$(HassfaEdition)' == 'Internal' And '$(_SeedDigest)' != 'E639E9EABDFCF8C7BD3B5F48D14D3323E9738FE6A3975482D0EF417DB594E239'"
+           Text="Intern ist nur das unveränderte synthetische Muster zulässig." />
+  </Target>
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <Content Include="../server/wwwroot/site.css;../server/wwwroot/uploads.js" Link="wwwroot/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="wwwroot/*" CopyToOutputDirectory="PreserveNewest" />
+    <ProjectReference Include="../Kig.InvoiceBridge.csproj" AdditionalProperties="IncludeLocalInvoiceConfig=false" />
+  </ItemGroup>
+</Project>

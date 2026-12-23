@@ -143,21 +143,8 @@ internal static class Program
             snapshot.Payment.PreparePdf(input, prepared, snapshot.Gross, snapshot.Number,
                 includeGiroCode, replaceGraphicBank ? raster : null);
         }
-        var basePdf = Path.Combine(evidence, "pdfa3-base.pdf");
-        var definition = Path.Combine(evidence, "pdfa.ps");
-        var icc = tools.IccProfile.Replace('\\', '/');
-        File.WriteAllText(definition, "%!\n/ICCProfile (" + icc.Replace("(", "\\(").Replace(")", "\\)") + ") def\n[/_objdef {icc_PDFA} /type /stream /OBJ pdfmark\n[{icc_PDFA} << /N 3 >> /PUT pdfmark\n[{icc_PDFA} ICCProfile (r) file /PUT pdfmark\n[/_objdef {OutputIntent_PDFA} /type /dict /OBJ pdfmark\n[{OutputIntent_PDFA} << /Type /OutputIntent /S /GTS_PDFA1 /DestOutputProfile {icc_PDFA} /OutputConditionIdentifier (sRGB) >> /PUT pdfmark\n[{Catalog} << /OutputIntents [ {OutputIntent_PDFA} ] >> /PUT pdfmark\n");
-        await Run(tools.Ghostscript, ["-dSAFER", "-dBATCH", "-dNOPAUSE", "-sDEVICE=pdfwrite", "-dPDFA=3", "-dPDFACompatibilityPolicy=2", "-sColorConversionStrategy=RGB", "-dAutoRotatePages=/None", "-dDownsampleColorImages=false", "-dDownsampleGrayImages=false", "-dDownsampleMonoImages=false", "--permit-file-read=" + icc, "-sOutputFile=" + basePdf, definition, prepared], Path.Combine(evidence, "ghostscript"), cancellationToken);
-        var candidate = Path.Combine(evidence, "candidate.pdf");
-        await Run(tools.Java, ["-jar", mustang, "--action", "combine", "--source", basePdf, "--source-xml", xml, "--out", candidate, "--format", "fx", "--version", "2", "--profile", "E", "--no-additional-attachments", "--disable-file-logging"], Path.Combine(evidence, "combine"), cancellationToken);
-        await ValidateMustang(tools.Java, mustang, candidate, Path.Combine(evidence, "hybrid-validation"), progress, cancellationToken);
-        // Same veraPDF CLI wrapper as verapdf.bat, invoked directly to use
-        // the bundled JRE safely with paths containing spaces. Separate check retained.
-        var veraResult = await CheckPdfAAsync(tools, candidate, evidence, cancellationToken);
-        if (!veraResult.Valid) throw new InvalidDataException("PDF/A-3b-Prüfung fehlgeschlagen.");
-        progress?.Invoke($"PASS pdfa-3b rules={veraResult.Rules} checks={veraResult.Checks}");
-        var extracted = await ExtractAttachmentAsync(tools, candidate, evidence, cancellationToken);
-        if (!File.Exists(extracted) || !XNode.DeepEquals(XDocument.Load(xml), XDocument.Load(extracted))) throw new InvalidDataException("Rückextrahierte XML stimmt nicht mit der erzeugten XML überein.");
+        var candidate = await CombineChecked(tools, prepared, xml, evidence, progress, cancellationToken);
+        var extracted = Path.Combine(evidence, "extracted.xml");
         CheckXml(snapshot, XDocument.Load(extracted));
         progress?.Invoke("PASS xml-roundtrip-and-fields");
         // Keep QR decoding and the visual comparison available in the deployed
@@ -170,7 +157,38 @@ internal static class Program
         return candidate;
     }
 
-    static Task<string> Render(ToolPaths tools, string input, string output, string stage, CancellationToken token) =>
+    // The local desktop app starts one short-lived JVM per tool. Other hosts retain their defaults.
+    static bool FastLocalTools => AppContext.TryGetSwitch("InvoiceBridge.FastLocalTools", out var enabled) && enabled;
+
+    internal static async Task<string> CombineChecked(ToolPaths tools, string prepared, string xml, string evidence,
+        Action<string>? progress, CancellationToken cancellationToken, Action<string>? afterCombine = null)
+    {
+        var mustang = tools.Mustang;
+        var basePdf = Path.Combine(evidence, "pdfa3-base.pdf");
+        var definition = Path.Combine(evidence, "pdfa.ps");
+        var icc = tools.IccProfile.Replace('\\', '/');
+        File.WriteAllText(definition, "%!\n/ICCProfile (" + icc.Replace("(", "\\(").Replace(")", "\\)") + ") def\n[/_objdef {icc_PDFA} /type /stream /OBJ pdfmark\n[{icc_PDFA} << /N 3 >> /PUT pdfmark\n[{icc_PDFA} ICCProfile (r) file /PUT pdfmark\n[/_objdef {OutputIntent_PDFA} /type /dict /OBJ pdfmark\n[{OutputIntent_PDFA} << /Type /OutputIntent /S /GTS_PDFA1 /DestOutputProfile {icc_PDFA} /OutputConditionIdentifier (sRGB) >> /PUT pdfmark\n[{Catalog} << /OutputIntents [ {OutputIntent_PDFA} ] >> /PUT pdfmark\n");
+        await Run(tools.Ghostscript, ["-dSAFER", "-dBATCH", "-dNOPAUSE", "-sDEVICE=pdfwrite", "-dPDFA=3", "-dPDFACompatibilityPolicy=2", "-sColorConversionStrategy=RGB", "-dAutoRotatePages=/None", "-dDownsampleColorImages=false", "-dDownsampleGrayImages=false", "-dDownsampleMonoImages=false", "--permit-file-read=" + icc, "-sOutputFile=" + basePdf, definition, prepared], Path.Combine(evidence, "ghostscript"), cancellationToken);
+        var candidate = Path.Combine(evidence, "candidate.pdf");
+        await Run(tools.Java, ["-jar", mustang, "--action", "combine", "--source", basePdf, "--source-xml", xml, "--out", candidate, "--format", "fx", "--version", "2", "--profile", "E", "--no-additional-attachments", "--disable-file-logging"], Path.Combine(evidence, "combine"), cancellationToken);
+        afterCombine?.Invoke(candidate);
+        var hybrid = ValidateMustang(tools.Java, mustang, candidate, Path.Combine(evidence, "hybrid-validation"), progress, cancellationToken);
+        if (!FastLocalTools) await hybrid;
+        // Same veraPDF CLI wrapper as verapdf.bat, invoked directly to use
+        // the bundled JRE safely with paths containing spaces. Separate check retained.
+        var pdfA = CheckPdfAAsync(tools, candidate, evidence, cancellationToken);
+        // All three operations only read the completed candidate. Join before temporary files are removed.
+        var extraction = FastLocalTools ? ExtractAttachmentAsync(tools, candidate, evidence, cancellationToken) : null;
+        if (extraction != null) await Task.WhenAll(hybrid, pdfA, extraction);
+        var veraResult = await pdfA;
+        if (!veraResult.Valid) throw new InvalidDataException("PDF/A-3b-Prüfung fehlgeschlagen.");
+        progress?.Invoke($"PASS pdfa-3b rules={veraResult.Rules} checks={veraResult.Checks}");
+        var extracted = await (extraction ?? ExtractAttachmentAsync(tools, candidate, evidence, cancellationToken));
+        if (!File.Exists(extracted) || !XNode.DeepEquals(XDocument.Load(xml), XDocument.Load(extracted))) throw new InvalidDataException("Rückextrahierte XML stimmt nicht mit der erzeugten XML überein.");
+        return candidate;
+    }
+
+    internal static Task<string> Render(ToolPaths tools, string input, string output, string stage, CancellationToken token) =>
         Run(tools.Ghostscript, ["-dSAFER", "-dBATCH", "-dNOPAUSE", "-sDEVICE=ppmraw", "-r150",
             "-dTextAlphaBits=4", "-dGraphicsAlphaBits=4", "-sOutputFile=" + output, input],
             Path.Combine(Path.GetDirectoryName(output)!, stage), token);
@@ -334,8 +352,40 @@ internal static class Program
 
     static async Task<(XElement Report, bool Failed)> ValidationReport(string file, string[] args, string step, CancellationToken token)
     {
-        try { return (ParseReport(await Run(file, args, step, token)), false); }
-        catch (ToolFailure ex) when (ex.Report != null) { return (ParseReport(ex.Report), true); }
+        var stage = Path.GetFileName(step) switch
+        {
+            "pdfa-validation" => "veraPDF (PDF/A-3b)",
+            "hybrid-validation" => "Mustang (Hybrid-PDF)",
+            _ => "Mustang (EN 16931)"
+        };
+        for (int attempt = 1; ; attempt++)
+        {
+            token.ThrowIfCancellationRequested();
+            string output;
+            int exit = 0;
+            try { output = await Run(file, args, step, token); }
+            catch (ToolFailure ex) when (ex.Report != null)
+            {
+                output = ex.Report;
+                exit = ex.ExitCode;
+            }
+            // Only a missing report can be transient. Never retry a negative or broken XML result.
+            int start = output.IndexOf('<');
+            if (start >= 0)
+            {
+                try { return (XDocument.Parse(output[start..]).Root!, exit != 0); }
+                catch (XmlException)
+                {
+                    throw new InvalidDataException($"{stage}: Der XML-Prüfbericht ist unlesbar. Kein Export.");
+                }
+            }
+            if (!FastLocalTools || attempt == 2)
+            {
+                var reason = string.IsNullOrWhiteSpace(output) ? "leere Ausgabe" : "Ausgabe ohne XML";
+                throw new InvalidDataException($"{stage}: Kein XML-Prüfbericht ({reason}, Code {exit}, Versuch {attempt}). Kein Export. Bitte erneut versuchen.");
+            }
+            await Task.Delay(TimeSpan.FromMilliseconds(750), token);
+        }
     }
 
     internal static async Task<string> ExtractAttachmentAsync(ToolPaths tools, string source, string work, CancellationToken token)
@@ -373,12 +423,6 @@ internal static class Program
         catch (XmlException) { return false; }
         return errors.Count == 0;
     }
-    static XElement ParseReport(string text)
-    {
-        var start = text.IndexOf('<');
-        if (start < 0) throw new InvalidDataException("Prüfer lieferte keinen XML-Bericht.");
-        return XDocument.Parse(text[start..]).Root!;
-    }
     static async Task<string> Run(string file, string[] args, string step, CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
@@ -389,7 +433,7 @@ internal static class Program
         };
         foreach (var variable in new[] { "TMP", "TEMP", "TMPDIR" }) info.Environment[variable] = directory;
         if (Path.GetFileNameWithoutExtension(file) == "java")
-            info.Environment["JDK_JAVA_OPTIONS"] = $"-Djava.io.tmpdir=\"{directory}\"";
+            info.Environment["JDK_JAVA_OPTIONS"] = (FastLocalTools ? "-XX:TieredStopAtLevel=1 " : "") + $"-Djava.io.tmpdir=\"{directory}\"";
         foreach (var arg in args) info.ArgumentList.Add(arg);
         using var process = Process.Start(info) ?? throw new IOException("Werkzeug konnte nicht gestartet werden.");
         var stdout = process.StandardOutput.ReadToEndAsync();
