@@ -17,8 +17,10 @@ function create(index,pilot){
   put(367,561,'Steuernummer:');put(453,561,pilot?.tax??'000/000/00000');
   put(62,677,'Musterfirma');put(62,665,'Testweg 1');put(62,652,'12345 Musterstadt');
   put(65,480,kind===8?'Ohne Referenz':'Lieferschein-Nr.: 1 vom 01.03.2026 / Lieferung (Leistungsdatum)');
-  put(76,452,'10');put(135,452,kind===9?'?':'1');put(150,452,kind===4?'kg':'Stck');
-  put(192,452,'TEST');put(440,452,'10,00 \x80');put(515,452,kind===5?'11,00 \x80':'10,00 \x80');
+  for(const [x,y,text] of pilot?.notes||[])put(x,y,text);
+  const line=pilot?.shift ? 452.475 : 452;
+  put(76,line,'10');put(135,line,kind===9?'?':'1');put(150,line,kind===4?'kg':'Stck');
+  put(192,pilot?.shift ? 452.692 : line,'TEST');put(440,line,'10,00 \x80');put(515,line,kind===5?'11,00 \x80':'10,00 \x80');
   put(192,441,kind===2?'Rabatt':'Beispielartikel');
   put(291,348,'Rechnungsbetrag netto');put(515,348,'10,00 \x80');
   put(291,335,kind===3?'zzgl. 7% MwSt.':'zzgl. 19% MwSt.');put(515,335,'1,90 \x80');
@@ -51,5 +53,18 @@ module.exports=async page=>{
   }
   if(await page.locator('.entry[data-state=blocked]').count()!==50||await page.locator('#save').isVisible())throw Error();
   console.log('PASS 50 synthetic rejections in 10 categories');
+  await page.click('#another');
+  await page.waitForSelector('#drop');
+  const label=[65,458,'Alternativ:'];
+  const notes=[[label],[label,[65,455,'Alternativ:']],[[65,458,'Unbekannt:']],
+    [[65,458,'Alternativ: 5,00']],[ [65,410,'Alternativ:'] ],[label,[65,455,'Hinweis']]];
+  await page.locator('#convert-file').setInputFiles(notes.map((n,i)=>create(100+i,{notes:n,shift:i===0})));
+  await page.waitForFunction(()=>document.querySelectorAll('.entry').length===6&&!document.body.hasAttribute('data-busy'));
+  if(await page.locator('.entry[data-state=blocked]').count()!==5||
+     await page.locator('.entry').first().getAttribute('data-state')!=='ready')throw Error();
+  await page.locator('.entry button').first().click();
+  if(await page.locator('#items .item').count()!==1||
+     await page.locator('#items .item strong').textContent()!=='Alternativ:')throw Error();
+  console.log('PASS one supported and five invalid item note layouts');
 };
 module.exports.create=create;

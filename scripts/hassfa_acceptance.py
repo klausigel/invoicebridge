@@ -47,7 +47,7 @@ def validate(private,seed):
     if int(digits)%97!=1 or not re.fullmatch(r'[A-Z]{4}(DE|NL)[A-Z0-9]{2}([A-Z0-9]{3})?',bic): raise ValueError()
     if bic[4:6]!=iban[:2] or (iban.startswith('NL') and bic[:4]!=iban[4:8]): raise ValueError()
     if not re.fullmatch(r'\d+/\d+/\d+',profile['TaxId']) or not any(c in '123456789' for c in profile['TaxId']): raise ValueError()
-    folder=Path(r'C:\temp\AI\InvoiceBridge')
+    folder=Path(r'C:\temp\InvoiceBridge')
     if headers(folder)!=obj['HeaderSha256']: raise ValueError()
     for suffix in CASES:
         pdf=folder/('Rechnung_18122026_'+suffix+'.pdf')

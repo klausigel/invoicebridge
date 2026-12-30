@@ -4,8 +4,8 @@ import hashlib,os,subprocess,tempfile,shutil,zipfile
 from pathlib import Path
 root=Path(__file__).resolve().parents[1]
 private=Path(os.environ['LOCALAPPDATA'])/'KIG/InvoiceBridge-Paketbau'
-msi=private/'build/Hassfa110/InvoiceBridge-Hassfa-1.1.0-win-x64.msi'
-dest=private/'Setup110'
+msi=private/'build/Hassfa113/InvoiceBridge-Hassfa-1.1.3-win-x64.msi'
+dest=private/'Setup113'
 source=root/'desktop/Setup.cs'
 def digest(path):
     with path.open('rb') as f:return hashlib.file_digest(f,'sha256').hexdigest().upper()

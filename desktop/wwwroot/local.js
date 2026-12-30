@@ -73,6 +73,7 @@ function renderDetails(s){
     const heading=node('div','');heading.className='row';
     heading.append(node('b',i.article),node('span',money(i.amount)));
     row.append(heading,node('small',i.quantity+' '+i.unit+' × '+money(i.price)+(i.unit==='Stck'?'':' · als eine Abrechnungseinheit')));
+    if(i.positionNote)row.prepend(node('strong',i.positionNote));
     if(i.dispatchText)row.append(node('small',i.dispatchText));
     if(i.details.length>2){
       const details=node('details','');details.append(node('summary',i.details[0]),node('p',i.details.slice(1).join('\n')));row.append(details);

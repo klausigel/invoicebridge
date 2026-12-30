@@ -4,7 +4,7 @@ const {chromium}=require('playwright'),fs=require('fs'),path=require('path'),os=
 const assert=require('node:assert/strict');
 const folder=path.resolve(process.argv[2]);
 const files=fs.readdirSync(folder);
-const csv=fs.readFileSync(path.join(folder,files.find(f=>/\.csv$/i.test(f))));
+const csv=fs.readFileSync(process.env.INVOICEBRIDGE_TEST_CSV||path.join(folder,files.find(f=>/\.csv$/i.test(f))));
 const root=fs.mkdtempSync(path.join(os.tmpdir(),'bridge-csv-'));
 const customer=process.argv.includes('--customer');
 let stage='start';
@@ -48,9 +48,126 @@ async function save(p){
  console.log(stage,await count(p,'saved'),'saved',Date.now()-start,'ms',errors.map(x=>x.split('.')[0].replace(/[0-9]/g,'#')));
  assert.equal(await count(p,'saved'),6);
 }
+// Opt-in Windows SMB test. All output stays on this PC in a new private temp folder.
+async function network(){
+ assert(customer && process.env.INVOICEBRIDGE_TEST_ALTERNATIVE);
+ const dir=fs.mkdtempSync(path.join(os.tmpdir(),'bridge-smb-'));
+ const pdf=process.env.INVOICEBRIDGE_TEST_ALTERNATIVE;
+ try{
+  assert(/^[a-z]:\\/i.test(dir));
+  const unc='\\\\localhost\\'+dir[0]+'$'+dir.slice(2);
+  const target=path.join(unc,'Mit Leerzeichen');
+  const local=path.join(dir,'Mit Leerzeichen');
+  fs.mkdirSync(local);
+  stage='read-only SMB fixtures';
+  const source=path.join(dir,'Original PDFs'), nested=path.join(source,'Monat');
+  const share=path.join(unc,'Original PDFs'), csvPath=path.join(share,'Export.csv');
+  fs.mkdirSync(nested,{recursive:true});
+  const originals=files.filter(n=>/\.pdf$/i.test(n)&&!/(102249353|102207252|102702233|103752474)\.pdf$/i.test(n));
+  assert.equal(originals.length,7);
+  const copies=originals.map((n,i)=>{
+   const copy=path.join(i%2?nested:source,n);
+   fs.copyFileSync(path.join(folder,n),copy,fs.constants.COPYFILE_EXCL);
+   return copy;
+  });
+  fs.writeFileSync(path.join(source,'Export.csv'),csv,{flag:'wx'});
+  // Only deny writes inside this test's new disposable source tree.
+  cp.execFileSync('icacls.exe',[source,'/deny','*S-1-1-0:(OI)(CI)(WD,AD)'],{stdio:'ignore'});
+  for(const d of [share,path.join(share,'Monat')])
+   assert.throws(()=>fs.writeFileSync(path.join(d,'probe.tmp'),'x',{flag:'wx'}),err=>['EACCES','EPERM'].includes(err.code));
+  assert(fs.readFileSync(csvPath).equals(csv));
+  console.log('PASS read-only SMB source, seven PDFs in two directories and CSV');
+  const drive=process.env.INVOICEBRIDGE_LOOPBACK_DRIVE;
+  stage='network settings';
+  await session(async p=>{
+   await p.click('#preferences');
+   for(const input of ['\\\\localhost','\\\\?\\C:\\','\\\\.\\C:\\',path.join(unc,'missing')]){
+    await p.fill('#standard-path',input);
+    await p.click('#standard button.secondary');
+    await idle(p);
+    assert(await p.isVisible('#setting-status[data-state=error]'));
+    assert(!fs.existsSync(path.join(root,'output.json')));
+   }
+   await p.fill('#standard-path',unc);
+   await p.click('#standard button.secondary');await idle(p);
+   await p.waitForSelector('#setting-status[data-state=ok]');
+   await p.click('#dismiss');
+   await p.setInputFiles('#convert-file',pdf);await idle(p);
+   assert.equal(await p.textContent('#path'),unc);
+   await p.click('#folder');
+   await p.fill('#directory',drive?drive+local.slice(2):target);
+   await p.click('#destination button.secondary');await idle(p);
+   assert.equal((await p.textContent('#path')).toLowerCase(),target.toLowerCase());
+   stage='network single';
+   await p.click('#save');await idle(p);
+   assert(await p.isVisible('#feedback[data-state=ok]'));
+   assert.equal(fs.readdirSync(local).length,1);
+  });
+  const held=local+'-held';
+  fs.renameSync(local,held);
+  stage='network restart';
+  await session(async p=>{
+   await p.setInputFiles('#convert-file',pdf);await idle(p);
+   assert.equal((await p.textContent('#path')).toLowerCase(),target.toLowerCase());
+   await p.click('#save');await idle(p);
+   assert((await p.textContent('#feedback')).includes('nicht erreichbar'));
+   assert(!fs.existsSync(local)&&!fs.readdirSync(root).some(n=>/\.pdf$/i.test(n)));
+   fs.renameSync(held,local);
+   await p.click('#save');await idle(p);
+   assert((await p.textContent('#feedback')).includes('bereits'));
+   await reset(p);
+   stage='network CSV';
+   await p.setInputFiles('#csv-file',csvPath);
+   await p.fill('#source-input',share);await p.click('#source-submit');
+   await ready(p);await save(p);
+   assert.equal(fs.readdirSync(local).length,7);
+   await reset(p);
+   if(drive){
+    stage='mapped source';
+    await p.click('#change-source');
+    await p.fill('#source-input',drive+source.slice(2));await p.click('#source-submit');await idle(p);
+    await p.waitForSelector('#source-form',{state:'hidden'});
+   }
+   assert.equal((await p.textContent('#source-path')).toLowerCase(),share.toLowerCase());
+   console.log('PASS SMB single, restart, collision and CSV batch');
+  });
+  stage='unavailable source on restart';
+  fs.renameSync(source,source+'-offline');
+  await session(async p=>{
+   assert.equal((await p.textContent('#source-path')).toLowerCase(),share.toLowerCase());
+   await pick(p,csv);await idle(p);
+   await p.waitForSelector('#status[data-state=error]');
+   assert((await p.textContent('#status')).includes('nicht erreichbar'));
+   assert(!await p.isVisible('#save'));
+   fs.renameSync(source+'-offline',source);
+   stage='source restored';
+   await p.setInputFiles('#csv-file',csvPath);await ready(p);
+   for(const [i,n] of originals.entries())assert(fs.readFileSync(copies[i]).equals(fs.readFileSync(path.join(folder,n))));
+   assert.equal(fs.readdirSync(local).length,7);
+   console.log('PASS persisted UNC source, unavailable, retry, unchanged originals');
+  });
+ }finally{fs.rmSync(dir,{recursive:true,force:true});}
+}
 (async()=>{
  try{
+ if(process.argv.includes('--network'))return await network();
  await session(async p=>{
+  if(process.env.INVOICEBRIDGE_TEST_ALTERNATIVE){
+   stage='alternative item';
+   const pdf=process.env.INVOICEBRIDGE_TEST_ALTERNATIVE;
+   await p.setInputFiles('#convert-file',pdf);
+   await idle(p);
+   if(await p.isVisible('#status[data-state=error]'))throw Error('Rejected');
+   await p.waitForSelector('#preview');
+   assert.equal(await p.locator('#items .item').count(),1);
+   assert.equal(await p.locator('#items .item strong').textContent(),'Alternativ:');
+   await p.click('#save');await idle(p);
+   assert(await p.isVisible('#feedback[data-state=ok]'));
+   const target=path.join(root,path.basename(pdf).replace(/\.pdf$/i,'-E.pdf'));
+   assert(fs.statSync(target).size>0);
+   console.log('PASS alternative item, single preview and validated PDF export');
+   await reset(p);
+  }
   stage='setup';
   assert(await p.isVisible('#drop')&&await p.isVisible('#csv-drop'));
   await p.dispatchEvent('#csv-drop','drop',{dataTransfer:await p.evaluateHandle(data=>{
@@ -67,7 +184,7 @@ async function save(p){
   stage='CSV export';
   await save(p);
   for(const name of names)assert(fs.existsSync(path.join(root,name.replace(/\.pdf$/i,'-E.pdf'))));
-  assert.equal(fs.readdirSync(root).filter(x=>x.endsWith('.pdf')).length,6);
+  assert.equal(fs.readdirSync(root).filter(x=>x.endsWith('.pdf')).length,process.env.INVOICEBRIDGE_TEST_ALTERNATIVE?7:6);
   await reset(p);
   stage='manual';
   const exempt=files.find(f=>f.endsWith(process.env.INVOICEBRIDGE_EXEMPT_SUFFIX+'.pdf'));
@@ -129,4 +246,4 @@ async function save(p){
   }finally{fs.rmSync(keep,{recursive:true,force:true});}
  }
  }finally{fs.rmSync(root,{recursive:true,force:true});}
-})().catch(e=>{console.error('FAIL',stage,e.name);process.exitCode=1;});
+})().catch(e=>{console.error('FAIL',stage,e.name,e.code,e.actual?.code,e.stack?.match(/test-csv[.]cjs:\d+/)?.[0]);process.exitCode=1;});

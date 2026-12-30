@@ -60,10 +60,20 @@ sealed partial class Review
                 string pdf = Path.Combine(temp.FullName, "source.pdf"), ppm = Path.Combine(temp.FullName, "preview.ppm");
                 if (match != null)
                 {
-                    using var source = File.OpenRead(match.Path);
-                    if (source.Length is <= 0 or > 1048576) throw new InvalidDataException("Original fehlt oder ist größer als 1 MiB.");
-                    using var target = File.Create(pdf);
-                    await source.CopyToAsync(target, request.HttpContext.RequestAborted);
+                    // A share may disappear between lookup and preview. A late read must never write to the temp folder.
+                    byte[]? originalBytes;
+                    var token = request.HttpContext.RequestAborted;
+                    try
+                    {
+                        originalBytes = await Task.Run(() => ReadOriginal(match.Path), token)
+                            .WaitAsync(TimeSpan.FromSeconds(30), token);
+                    }
+                    catch (Exception e) when (e is IOException or UnauthorizedAccessException or TimeoutException)
+                    {
+                        throw new InvalidDataException("Original-PDF nicht mehr lesbar. Bitte Netzwerk und Leserechte prüfen und CSV erneut auswählen.");
+                    }
+                    if (originalBytes == null) throw new InvalidDataException("Original fehlt oder ist größer als 1 MiB.");
+                    await File.WriteAllBytesAsync(pdf, originalBytes, token);
                 }
                 else await using (var stream = File.Create(pdf)) await request.Body.CopyToAsync(stream, request.HttpContext.RequestAborted);
                 Invoice s;
@@ -172,28 +182,26 @@ sealed partial class Review
     internal bool RequirePreset;
     bool configured;
 
-    internal IResult Folder(Destination destination)
+    internal async Task<IResult> Folder(Destination destination)
     {
         Selected(destination.Id);
-        if (!TestMode) return RememberFolder(new FolderSetting(destination.Path));
-        var path = LocalFolder(destination.Path);
-        CheckWritable(path);
+        if (!TestMode) return await RememberFolder(new FolderSetting(destination.Path));
+        var path = await CheckFolder(FolderPath(destination.Path), FolderUse.WriteOutput, choosing: true);
         Output = path;
         folderError = null;
         return Results.Json(new { folder = Output });
     }
 
-    void PrepareOutput()
+    async Task PrepareOutput(bool writable)
     {
         if (folderError != null) throw new InvalidDataException(folderError);
-        if (Output == DefaultOutput) Directory.CreateDirectory(Output);
-        if (!Directory.Exists(Output)) throw new InvalidDataException("Ausgabeordner fehlt. Bitte den Pfad ändern.");
+        await CheckFolder(Output, writable ? FolderUse.WriteOutput : FolderUse.OpenOutput);
     }
 
-    internal IResult OpenFolder(Selection selection)
+    internal async Task<IResult> OpenFolder(Selection selection)
     {
         Selected(selection.Id);
-        PrepareOutput();
+        await PrepareOutput(writable: false);
         System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(Output) { UseShellExecute = true });
         return Results.NoContent();
     }
@@ -214,10 +222,9 @@ sealed partial class Review
             "TEST-" +
 #endif
             s.OutputName;
-        PrepareOutput();
+        await PrepareOutput(writable: true);
         var path = Path.Combine(Output, name);
         if (File.Exists(path)) throw new InvalidDataException("Die Zieldatei existiert bereits. Bitte einen anderen Ordner wählen.");
-        CheckWritable(Output);
         var bytes = await Pipeline.Convert(s, seller, _ => { });
         if (configured && LocalProfile.Read(s.TaxId, SettingsPath) != seller)
             throw new InvalidDataException("Stammdaten während der Prüfung geändert. Bitte Rechnung neu laden.");

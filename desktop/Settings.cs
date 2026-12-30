@@ -20,7 +20,7 @@ sealed partial class Review
         {
             if (!File.Exists(FolderFile)) return;
             var stored = JsonSerializer.Deserialize<FolderSetting>(File.ReadAllBytes(FolderFile));
-            StandardOutput = Output = LocalFolder(stored?.Path);
+            StandardOutput = Output = FolderPath(stored?.Path);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException or InvalidDataException or ArgumentException)
         {
@@ -28,13 +28,64 @@ sealed partial class Review
         }
     }
 
-    static string LocalFolder(string? value)
+    // Restoring a saved path must never wait for the file server.
+    static string FolderPath(string? value)
     {
-        var path = value?.Trim().Trim('"');
-        if (string.IsNullOrEmpty(path) || !Regex.IsMatch(path, @"^[A-Za-z]:[\\/]") ||
-            new DriveInfo(path[..1]).DriveType != DriveType.Fixed || !Directory.Exists(path))
-            throw new InvalidDataException("Bitte den vollständigen Pfad eines vorhandenen lokalen Ordners eingeben.");
+        var path = value?.Trim().Trim('"').Replace('/', '\\') ?? "";
+        var unc = path.StartsWith(@"\\", StringComparison.Ordinal);
+        var parts = unc ? path[2..].Split('\\') : [];
+        if (unc ? parts.Length < 2 || parts[0] is "." or ".." || parts[0].Contains('@') ||
+                  parts[1] is "." or ".." || parts.Take(2).Any(string.IsNullOrWhiteSpace)
+                : !Regex.IsMatch(path, @"^[A-Za-z]:\\"))
+            throw new InvalidDataException(@"Bitte einen vollständigen Ordnerpfad wie C:\Ausgabe oder \\Server\Freigabe eingeben.");
+        if (path[(unc ? 2 : 3)..].IndexOfAny(['*','?',':','"','<','>','|']) >= 0 || path.Any(char.IsControl))
+            throw new InvalidDataException("Ungültiger Ordnerpfad. Bitte den Pfad aus dem Explorer übernehmen.");
         return Path.GetFullPath(path);
+    }
+
+    [System.Runtime.InteropServices.DllImport("mpr.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
+    static extern int WNetGetConnection(string localName, System.Text.StringBuilder remoteName, ref int length);
+
+    enum FolderUse { Source, OpenOutput, WriteOutput }
+
+    static async Task<string> CheckFolder(string path, FolderUse use, bool choosing = false)
+    {
+        try
+        {
+            return await Task.Run(() =>
+            {
+                var target = path;
+                if (!target.StartsWith(@"\\", StringComparison.Ordinal))
+                {
+                    var type = new DriveInfo(target[..1]).DriveType;
+                    if (type == DriveType.Network && choosing)
+                    {
+                        // Persist the actual share so remapping this drive cannot redirect later exports.
+                        int length = 32768;
+                        var remote = new System.Text.StringBuilder(length);
+                        if (WNetGetConnection(target[..2], remote, ref length) != 0)
+                            throw new InvalidDataException(@"Netzlaufwerk nicht erreichbar. Bitte \\Server\Freigabe eingeben.");
+                        target = FolderPath(Path.Combine(remote.ToString(), target[3..]));
+                    }
+                    else if (type != DriveType.Fixed)
+                        throw new InvalidDataException("Laufwerk nicht verfügbar oder geändert. Bitte den Ordner neu wählen.");
+                }
+                if (use == FolderUse.Source)
+                {
+                    CheckSourceDirectory(target);
+                    return target;
+                }
+                if (target == DefaultOutput) Directory.CreateDirectory(target);
+                if (!Directory.Exists(target))
+                    throw new InvalidDataException("Ausgabeordner nicht erreichbar. Bitte Pfad, Netzwerk und Zugriffsrechte prüfen.");
+                if (use == FolderUse.WriteOutput) CheckWritable(target);
+                return target;
+            }).WaitAsync(TimeSpan.FromSeconds(8));
+        }
+        catch (TimeoutException)
+        {
+            throw new InvalidDataException("Der Ordner antwortet nicht. Bitte Netzwerk prüfen und erneut versuchen.");
+        }
     }
 
     static void CheckWritable(string folder)
@@ -44,12 +95,10 @@ sealed partial class Review
         probe.WriteByte(0);
     }
 
-    internal IResult RememberFolder(FolderSetting data)
+    internal async Task<IResult> RememberFolder(FolderSetting data)
     {
         if (TestMode) throw new InvalidDataException("Im Testmodus gesperrt.");
-        if (data.Path == DefaultOutput) Directory.CreateDirectory(DefaultOutput);
-        var path = LocalFolder(data.Path);
-        CheckWritable(path);
+        var path = await CheckFolder(FolderPath(data.Path), FolderUse.WriteOutput, choosing: true);
         Directory.CreateDirectory(Path.GetDirectoryName(FolderFile)!);
         var temp = FolderFile + "." + Guid.NewGuid().ToString("N") + ".tmp";
         try

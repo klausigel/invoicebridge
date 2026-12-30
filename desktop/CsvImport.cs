@@ -107,18 +107,33 @@ sealed partial class Review
         return "";
     }
 
-    static string SourcePath(string? value)
+    static void CheckSourceDirectory(string path)
     {
-        var path = LocalFolder(value);
-        for (var dir = new DirectoryInfo(path); dir != null; dir = dir.Parent)
-            if ((dir.Attributes & FileAttributes.ReparsePoint) != 0 || dir.FullName.Equals(path, StringComparison.OrdinalIgnoreCase) && dir.Parent == null)
-                throw new InvalidDataException("Bitte einen lokalen Rechnungsordner ohne Verknüpfungen wählen.");
-        return path;
+        var folder = new DirectoryInfo(path);
+        if (!folder.Exists)
+            throw new InvalidDataException("PDF-Ordner nicht erreichbar. Bitte Pfad, Netzwerk und Leserechte prüfen.");
+        // A dedicated share can be the source. Never scan an entire drive or its administrative share.
+        if (folder.Parent == null && (!path.StartsWith(@"\\", StringComparison.Ordinal) ||
+            Regex.IsMatch(path, @"^\\\\[^\\]+\\[A-Za-z]\$\\?$")))
+            throw new InvalidDataException("Bitte einen Rechnungsordner statt eines ganzen Laufwerks wählen.");
+        for (var dir = folder; dir != null; dir = dir.Parent)
+            if ((dir.Attributes & FileAttributes.ReparsePoint) != 0)
+                throw new InvalidDataException("Bitte einen Rechnungsordner ohne Verknüpfungen wählen.");
+        // Listing must work, even for an empty folder. No write probe on the source.
+        using var entries = folder.EnumerateFileSystemInfos().GetEnumerator();
+        entries.MoveNext();
     }
 
-    internal IResult SaveSource(FolderSetting data)
+    static async Task<string> SourcePath(string? value, bool choosing = false)
     {
-        var path = SourcePath(data.Path);
+        try { return await CheckFolder(FolderPath(value), FolderUse.Source, choosing); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        { throw new InvalidDataException("PDF-Ordner nicht lesbar. Bitte Netzwerk und Leserechte prüfen."); }
+    }
+
+    internal async Task<IResult> SaveSource(FolderSetting data)
+    {
+        var path = await SourcePath(data.Path, choosing: true);
         Directory.CreateDirectory(Path.GetDirectoryName(SourceFile)!);
         var tmp = SourceFile + "." + Guid.NewGuid() + ".tmp";
         try
@@ -152,11 +167,21 @@ sealed partial class Review
 
     // Only the header is read during lookup. Re-open the selected original through
     // the same invoice, profile and letterhead checks used for manual uploads.
-    static string? NumberOf(string path)
+    static byte[]? ReadOriginal(string path)
     {
         using var stream = File.OpenRead(path);
         if (stream.Length is <= 0 or > 1048576) return null;
-        using var pdf = PdfDocument.Open(stream);
+        // Avoid individual PDF seek operations over SMB.
+        var bytes = new byte[(int)stream.Length];
+        stream.ReadExactly(bytes);
+        return bytes;
+    }
+
+    static string? NumberOf(string path)
+    {
+        var bytes = ReadOriginal(path);
+        if (bytes == null) return null;
+        using var pdf = PdfDocument.Open(bytes);
         if (pdf.NumberOfPages != 1 || pdf.IsEncrypted || pdf.Advanced.TryGetEmbeddedFiles(out _)) return null;
         var line = pdf.GetPage(1).Letters.Where(l => Math.Round(l.StartBaseLine.Y) == 650 && l.StartBaseLine.X >= 360)
             .OrderBy(l => l.StartBaseLine.X).ToArray();
@@ -178,19 +203,24 @@ sealed partial class Review
         using var input = new MemoryStream();
         await request.Body.CopyToAsync(input, request.HttpContext.RequestAborted);
         var invoices = CsvInvoice.Parse(input.ToArray());
-        string folder;
-        try { folder = SourcePath(JsonSerializer.Deserialize<FolderSetting>(File.ReadAllBytes(SourceFile))?.Path); }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException or InvalidDataException)
-        { throw new InvalidDataException("PDF-Ordner nicht verfügbar. Bitte über „Ordner ändern“ den Rechnungsordner festlegen."); }
+        var source = SourceFolder();
+        if (string.IsNullOrWhiteSpace(source))
+            throw new InvalidDataException("Bitte den Ordner mit den Original-PDFs festlegen.");
+        var folder = await SourcePath(source);
         var found = invoices.Select(x => x.Number).Distinct().ToDictionary(n => n, _ => new List<string>());
         var options = new EnumerationOptions { RecurseSubdirectories = true, IgnoreInaccessible = false,
             AttributesToSkip = FileAttributes.ReparsePoint, MatchCasing = MatchCasing.CaseInsensitive };
         int count = 0, skipped = 0;
-        try
+        using var scan = CancellationTokenSource.CreateLinkedTokenSource(request.HttpContext.RequestAborted);
+        var token = scan.Token;
+        var stall = TimeSpan.FromSeconds(30);
+        scan.CancelAfter(stall);
+        void Search()
         {
             foreach (var file in Directory.EnumerateFiles(folder, "*.pdf", options))
             {
-                request.HttpContext.RequestAborted.ThrowIfCancellationRequested();
+                token.ThrowIfCancellationRequested();
+                scan.CancelAfter(stall);
                 if (++count > 5000) throw new InvalidDataException("Mehr als 5.000 PDFs. Bitte einen kleineren Rechnungsordner wählen.");
                 string? number;
                 try { number = NumberOf(file); }
@@ -199,8 +229,12 @@ sealed partial class Review
                 if (number != null && found.TryGetValue(number, out var paths)) paths.Add(file);
             }
         }
+        // Only publish matches from a complete scan. A blocked SMB call can outlive the request.
+        try { await Task.Run(Search, token).WaitAsync(token); }
+        catch (OperationCanceledException) when (!request.HttpContext.RequestAborted.IsCancellationRequested)
+        { throw new InvalidDataException("Die PDF-Suche antwortet nicht. Bitte Netzwerk prüfen und die CSV erneut auswählen."); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
-        { throw new InvalidDataException("Rechnungsordner nicht vollständig lesbar. Bitte Zugriffsrechte prüfen oder Ordner wechseln."); }
+        { throw new InvalidDataException("Rechnungsordner nicht vollständig lesbar. Bitte Netzwerk und Leserechte prüfen."); }
         var entries = invoices.Select(x =>
         {
             var paths = found[x.Number];

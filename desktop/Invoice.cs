@@ -12,7 +12,8 @@ record Seller(string Name, string Street, string Zip, string City, PaymentDetail
 record Item(string Id, decimal Quantity, string Unit, string Article, decimal Price, decimal Amount)
 {
     public string DispatchText { get; set; } = "";
-    public string Description => string.Join("\n", Details.Prepend("Einheit: " + Unit).Concat(DispatchText == "" ? [] : new[] { DispatchText }));
+    public string PositionNote { get; init; } = "";
+    public string Description => (PositionNote == "" ? "" : PositionNote + "\n") + string.Join("\n", Details.Prepend("Einheit: " + Unit).Concat(DispatchText == "" ? [] : new[] { DispatchText }));
     public List<string> Details { get; } = [];
 }
 sealed class Invoice
@@ -40,7 +41,21 @@ sealed class Invoice
         if (pdf.IsEncrypted || pdf.Advanced.TryGetEmbeddedFiles(out _))
             throw new InvalidDataException("Bitte das unverschlüsselte Original ohne Anhänge oder eingebettete XML wählen.");
         var page = pdf.GetPage(1);
-        var rows = page.Letters.GroupBy(l => (int)Math.Round(l.StartBaseLine.Y))
+        // BEOSYS can place the article 0.22 pt above the position number across a rounding boundary.
+        var positionLines = page.Letters.Where(l => l.StartBaseLine.Y is > 45 and < 480
+            && l.StartBaseLine.X is >= 0 and < 105 && l.Value.Length == 1 && char.IsAsciiDigit(l.Value[0]))
+            .Select(l => l.StartBaseLine.Y).Distinct().ToArray();
+        var rows = page.Letters.GroupBy(l =>
+        {
+            var point = l.StartBaseLine;
+            if (point.X is >= 190 and < 410 && point.Y is > 45 and < 480)
+            {
+                var matches = positionLines.Where(y => Math.Abs(y - point.Y) <= 0.25).Take(2).ToArray();
+                Check(matches.Length < 2, "mehrdeutige Zeilenhöhe der Position");
+                if (matches.Length == 1) return (int)Math.Round(matches[0]);
+            }
+            return (int)Math.Round(point.Y);
+        })
             .ToDictionary(g => g.Key, g => g.OrderBy(l => l.StartBaseLine.X).ToArray());
         string Col(int y, int from = 0, int to = 600) => rows.TryGetValue(y, out var letters)
             ? string.Concat(letters.Where(l => l.StartBaseLine.X >= from && l.StartBaseLine.X < to).Select(l => l.Value)).Trim() : "";
@@ -97,23 +112,32 @@ sealed class Invoice
             if (Col(y,360,450) == "Kunden-Nr.:") s.Customer = Col(y,450);
         }
         s.OtherReferences = refs.Where(y => Col(y,360,450) != "Lieferanten-Nr.:").Select(y => Col(y,360,450) + " " + Col(y,450)).ToArray();
+        string pendingNote = "";
         int lastDispatchStart = 0;
         int state = 0;
         foreach (int y in rows.Keys.Where(y => y < 480 && y > 45).OrderDescending())
         {
             string row = Col(y), label = Col(y, 290, 410);
             if (row == "") continue;
-            if (state == 0 && row.StartsWith("Lieferschein-Nr.:"))
+            bool pricedLine = state == 0 && Regex.IsMatch(Col(y, 0, 105), @"^\d+$");
+            Check(pendingNote == "" || pricedLine, "nach „Alternativ:“ muss unmittelbar eine bepreiste Position folgen");
+            if (state == 0 && row == "Alternativ:" && Col(y, 0, 150) == row && s.Items.Count == lastDispatchStart)
+                pendingNote = row;
+            else if (state == 0 && row.StartsWith("Lieferschein-Nr.:"))
             {
                 Check(s.Items.Count > lastDispatchStart, "Lieferschein ohne Position");
                 lastDispatchStart = s.Items.Count;
                 Dispatch(row);
             }
-            else if (state == 0 && Regex.IsMatch(Col(y, 0, 105), @"^\d+$"))
+            else if (pricedLine)
             {
                 var qty = Col(y, 105, 149);
                 Check(Regex.IsMatch(qty, @"^[0-9]+(?:,[0-9]+)?$"), "Mengenangabe");
-                var item = new Item(Col(y, 0, 105), decimal.Parse(qty, De), Col(y, 149, 190), Col(y, 190, 410), Money(Col(y, 410, 490)), Money(Col(y, 490)));
+                var item = new Item(Col(y, 0, 105), decimal.Parse(qty, De), Col(y, 149, 190), Col(y, 190, 410), Money(Col(y, 410, 490)), Money(Col(y, 490)))
+                {
+                    PositionNote = pendingNote
+                };
+                pendingNote = "";
                 Check(item.Quantity > 0 && item.Article != "" && (item.Unit == "Stck" || item.Unit == "ea" && item.Quantity == 1)
                     && Math.Round(item.Price * item.Quantity, 2, MidpointRounding.AwayFromZero) == item.Amount, "Position, Einheit oder Einzelpreis");
                 item.DispatchText = s.Deliveries[^1].Text;

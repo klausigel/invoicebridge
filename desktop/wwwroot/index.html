@@ -16,7 +16,7 @@
 <body>
 <header class="masthead"><div class="shell brand">
   <img src="/InvoiceBridge.png" width="42" height="42" alt="">
-  <span>InvoiceBridge<span class="vendor">von KIG Software Solutions</span></span><span class="version">1.1.0</span><span class="local">● &nbsp; Lokal auf diesem PC</span>
+  <span>InvoiceBridge<span class="vendor">von KIG Software Solutions</span></span><span class="version">1.1.3</span><span class="local">● &nbsp; Lokal auf diesem PC</span>
   <div class="session"><button id="preferences">Einstellungen</button><button id="exit">Beenden</button></div>
 </div></header>
 <main class="shell">
@@ -46,7 +46,7 @@
   <form hidden id="source-form">
     <label for="source-input">Wo liegen die Originale?</label>
     <div class="row"><input id="source-input" required placeholder="Ordnerpfad aus dem Explorer einfügen"><button class="secondary" type="button" id="browse-source">Durchsuchen …</button></div>
-    <small>Lokaler Ordner einschließlich Unterordnern. Die Auswahl bleibt auf diesem PC gespeichert.</small>
+    <small>Lokal oder im Netzwerk, z. B. \\Server\Rechnungen. Leserechte genügen. Unterordner werden durchsucht. Die Auswahl bleibt gespeichert.</small>
     <div class="row"><button id="source-submit" class="primary">Ordner speichern</button><button type="button" id="source-cancel" class="link">Abbrechen</button></div>
   </form>
 </section>
@@ -93,8 +93,8 @@
     </form>
     <div class="row destination"><div><small>Speicherort</small><b id="path"></b></div><div><button id="open" class="link">Ordner öffnen</button> <button id="folder" class="link">Ändern</button></div></div>
     <form id="destination" hidden>
-      <label for="directory">Lokaler Ordner für diesen und weitere Vorgänge</label>
-      <input id="directory" required autocomplete="off" spellcheck="false">
+      <label for="directory">Ausgabeordner für diesen und weitere Vorgänge</label>
+      <input id="directory" placeholder="C:\Ausgabe oder \\Server\Freigabe" required autocomplete="off" spellcheck="false">
       <button class="secondary">Ordner speichern</button> <button type="button" class="link" id="cancel">Abbrechen</button>
     </form>
     <div class="row bottom"><span id="feedback" role="status" class="status"></span><button class="primary" id="save">ZUGFeRD-PDF speichern</button></div>
@@ -114,8 +114,8 @@
   <div id="diagnosis"></div>
   <p id="setting-status" class="status" role="status"></p>
   <form id="standard">
-    <label for="standard-path">Standardordner für Rechnungen</label>
-    <input id="standard-path" autocomplete="off" required>
+    <label for="standard-path">Ausgabeordner (lokal oder im Netzwerk)</label>
+    <input id="standard-path" placeholder="C:\Ausgabe oder \\Server\Freigabe" autocomplete="off" required>
     <div class="row"><button class="secondary">Ordner speichern</button><button type="button" class="link" id="default-path">Vorgabe einsetzen</button></div>
   </form>
   <details id="master">

@@ -1,11 +1,15 @@
-InvoiceBridge für Haßfa 1.1.0
+InvoiceBridge für Haßfa 1.1.3
 von KIG Software Solutions
 
 CSV AUS DER WARENWIRTSCHAFT
 
 Unter „PDFs per CSV finden“ eine CSV auswählen oder ablegen. Einmalig
-den lokalen Ordner mit den Originalen festlegen. Unterordner werden
+den Ordner mit den Originalen festlegen. Auch \\Server\Rechnungen oder
+ein Netzlaufwerk sind möglich. Leserechte genügen. Unterordner werden
 mit durchsucht. Der Ausgabeordner bleibt davon unabhängig.
+Als Ausgabeziel ist auch ein Netzlaufwerk oder eine Freigabe möglich.
+Unter „Ändern“ z. B. \\Server\Freigabe\Ausgabe aus dem Explorer einfügen.
+Bei Verbindungsproblemen die Freigabe im Explorer öffnen und erneut versuchen.
 Pro CSV sind bis zu 50 Rechnungen möglich. PDF und CSV werden anhand
 der Rechnungsnummer zugeordnet und miteinander verglichen. Bei fehlenden,
 mehrdeutigen oder abweichenden Daten bleibt die betroffene Zeile gesperrt.
