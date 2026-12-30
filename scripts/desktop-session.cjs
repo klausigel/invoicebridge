@@ -19,7 +19,11 @@ async function desktopSession(root,mode,work){
  }finally{
   await browser?.close();
   if(proc.exitCode===null)await Promise.race([new Promise(r=>proc.once('exit',r)),new Promise(r=>setTimeout(r,2000))]);
-  if(proc.exitCode===null)proc.kill();
+  if(proc.exitCode===null){
+   const closed=new Promise(resolve=>proc.once('close',resolve));
+   proc.kill();
+   await closed;
+  }
  }
 }
 const idle=p=>p.waitForFunction(()=>!document.body.hasAttribute('data-busy'),null,{timeout:150000});

@@ -1,4 +1,4 @@
-InvoiceBridge für Haßfa 1.2.0
+InvoiceBridge für Haßfa 1.3.0
 von KIG Software Solutions
 
 CSV AUS DER WARENWIRTSCHAFT

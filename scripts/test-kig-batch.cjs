@@ -20,6 +20,7 @@ desktopSession(root,'--preset-test',async p=>{
  await pick([...files.slice(1,2),files[0],...files.slice(2)]);
  assert.equal(await count('ready'),expected);
  assert.equal(await count('blocked'),0);
+ const removeIban=await p.evaluate(()=>batch[0].data.payment.iban);
  const accounts=new Set();
  for(const button of await p.locator('.entry-line button').all()){
   await button.click();
@@ -38,7 +39,11 @@ desktopSession(root,'--preset-test',async p=>{
  stage='unapproved account';
  await p.click('#preferences');
  await p.locator('#master > summary').click();
- await p.locator('#accounts tr').last().locator('button').click();
+ const rows=p.locator('#accounts tr');
+ const index=await p.evaluate(iban=>accountValues().findIndex(a=>a.iban.replace(/\s/g,'')===iban),removeIban);
+ assert(index>=0);
+ await rows.nth(index).locator('button').click();
+ await p.locator('#accounts [data-key=isDefault]').first().check();
  await p.click('#save-master');
  await p.waitForSelector('#setting-status[data-state=ok]');
  await p.click('#dismiss');

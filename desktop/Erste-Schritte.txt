@@ -1,4 +1,18 @@
-InvoiceBridge 1.2.0  |  KIG Software Solutions  |  Windows x64
+InvoiceBridge 1.3.0  |  KIG Software Solutions  |  Windows x64
+
+E-RECHNUNG ANSEHEN UND PRÜFEN
+
+„Ansehen & prüfen“ öffnen und eine PDF bis 10 MiB oder eine XML bis
+1 MiB ablegen. Eigene Firmendaten sind dafür nicht erforderlich.
+Bei ZUGFeRD stehen Original und XML-Daten nebeneinander. „XML speichern“
+lädt den unveränderten Anhang über den Browser herunter.
+
+Den Prüfbericht per Klick aufklappen. Auch bei bestandener technischer
+Prüfung bitte Aussteller, Kontoinhaber, IBAN und Zahlbetrag selbst prüfen.
+Bei eindeutigen unterstützten Zahlungsdaten lässt sich ein GiroCode
+anzeigen. Die Anwendung löst keine Zahlung aus.
+
+„Andere Datei“ leert die Ansicht. „Erstellen“ führt zur Umwandlung zurück.
 
 CSV AUS DER WARENWIRTSCHAFT
 
@@ -18,7 +32,7 @@ werden gespeichert. Für den direkten PDF-Import ist keine CSV nötig.
 
 INSTALLATION
 
-1. InvoiceBridge-1.2.0-win-x64.msi im eigenen Windows-Konto öffnen.
+1. InvoiceBridge-1.3.0-win-x64.msi im eigenen Windows-Konto öffnen.
 2. Nach der Installation im Startmenü „InvoiceBridge“ aufrufen.
 3. Der Standardbrowser öffnet eine lokale Seite. Edge oder Chrome verwenden.
    Java, .NET und die Prüfwerkzeuge sind enthalten. Internet ist nicht nötig.

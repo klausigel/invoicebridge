@@ -364,7 +364,7 @@ internal static class Program
         return (true, (int?)counts.Attribute("passedRules"), (int?)counts.Attribute("passedChecks"));
     }
 
-    static async Task<(XElement Report, bool Failed)> ValidationReport(string file, string[] args, string step, CancellationToken token)
+    internal static async Task<(XElement Report, bool Failed)> ValidationReport(string file, string[] args, string step, CancellationToken token)
     {
         var stage = Path.GetFileName(step) switch
         {

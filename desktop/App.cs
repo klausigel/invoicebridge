@@ -41,6 +41,8 @@ static class App
         app.Use(async (ctx, next) =>
         {
             var req = ctx.Request;
+            if (req.Path == "/local/view" || req.Path == "/local/view/page")
+                ctx.Features.Get<Microsoft.AspNetCore.Http.Features.IHttpMaxRequestBodySizeFeature>()!.MaxRequestBodySize = 10 * 1024 * 1024;
             var headers = ctx.Response.Headers;
             headers.CacheControl = "no-store";
             headers.ContentSecurityPolicy = "default-src 'self'; img-src 'self' data:; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'";
@@ -92,6 +94,8 @@ static class App
         app.MapPost("/local/settings/sample", (HttpRequest request) => session.Sample(request));
         app.MapPost("/local/settings/profile", (ProfileInput data) => session.SaveSettings(data));
 #endif
+        app.MapPost("/local/view", (HttpRequest request) => Viewer.Open(request));
+        app.MapPost("/local/view/page", (HttpRequest request, int number) => Viewer.Open(request,number));
         app.MapPost("/local/settings", () => session.Settings());
         app.MapPost("/local/settings/output", (FolderSetting data) => session.RememberFolder(data));
         app.MapPost("/local/source/save", (FolderSetting data) => session.SaveSource(data));

@@ -1,6 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
-    <Version>1.2.0</Version>
+    <Version>1.3.0</Version>
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
     <Product>InvoiceBridge</Product>
     <Company>KIG Software Solutions</Company>
@@ -44,6 +44,7 @@
            Text="Intern ist nur das unveränderte synthetische Muster zulässig." />
   </Target>
   <ItemGroup>
+    <Compile Include="../server/PdfInvoiceAttachments.cs" Link="PdfInvoiceAttachments.cs" />
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
     <Content Include="../server/wwwroot/site.css;../server/wwwroot/uploads.js" Link="wwwroot/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="wwwroot/*" CopyToOutputDirectory="PreserveNewest" />

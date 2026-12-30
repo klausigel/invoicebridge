@@ -1,6 +1,16 @@
-# InvoiceBridge 1.2.0 von KIG Software Solutions
+# InvoiceBridge 1.3.0 von KIG Software Solutions
 
-## Entwicklungsstand 1.2
+## E-Rechnungen ansehen und prüfen · 1.3
+
+Der zweite Arbeitsbereich liest eine Datei über die lokale Desktop-Sitzung, unabhängig von Stammdaten und Ausgabeordner. Die XML-Ansicht unterstützt CII sowie UBL Invoice und CreditNote. PDF/XML bis 10/1 MiB, höchstens eine eindeutige XML-Datei im PDF. Die PDF-Vorschau rendert seitenweise, ohne PDF-Skripte oder externe Links im Browser auszuführen.
+
+Mustang 2.26.0 prüft Struktur und Regeln des erkannten Rechnungsprofils. Bei einem Hybridbeleg werden außerdem die PDF-Einbettung mit Mustang und PDF/A-3b mit veraPDF geprüft. Ergebnisse, Hinweise und technische Ausfälle werden getrennt angezeigt. Keine Echtheitsprüfung, keine automatische Inhaltsgleichheit von Bild und XML, keine KoSIT-Abnahme. Bei fehlenden Werkzeugen gibt es keine positive Prüfung. Der XML-Download verwendet die unveränderten Bytes des Anhangs.
+
+Der optionale GiroCode ist auf technisch bestandene EUR-Rechnungen mit eindeutigem Überweisungskonto (DE/NL), Kontoinhaber, positivem Zahlbetrag und expliziter Zahlungsreferenz beschränkt. Keine Ergänzung aus dem eigenen Profil, keine Änderung der PDF, kein Zahlungsauftrag.
+
+Browserprüfung nach Release-Build mit `node scripts/test-viewer.cjs <Hybrid-PDF-mit-SEPA-Referenz> <weiteres-Hybrid-PDF> [normale-PDF]`. Die synthetische UBL-Rechnung ist im Test enthalten.
+
+## Rechnungserstellung
 
 Die neutrale Anwendung erkennt bei jedem PDF das einseitige BEOSYS-Layout 01 oder die KIG-Vorlage mit einer bepreisten Position und optionalen Beschreibungszeilen (jeweils 19 % Umsatzsteuer). Unbekannte oder mehrdeutige Layouts werden abgewiesen. Die Erkennung wechselt keine Firmendaten. Der CSV-Import ist ausschließlich für BEOSYS vorgesehen.
 
@@ -15,14 +25,14 @@ Neue neutrale Stammdaten verwenden den Schlüssel `Company`. Vorhandene neutrale
 
 ## Separates Kunden-Setup
 
-Die ausgelieferte Haßfa-Fassung 1.1.3 wird auf `release/1.1` gewartet. Die 1.2 auf `main` hat keine freigegebene Kunden-MSI. Bis zur separaten Abnahme bleibt die Bindung in `Setup.cs` leer und der Launcher-Bau gesperrt.
+Die ausgelieferte Haßfa-Fassung 1.1.3 wird auf `release/1.1` gewartet. Die 1.3 auf `main` hat keine freigegebene Kunden-MSI. Bis zur separaten Abnahme bleibt die Bindung in `Setup.cs` leer und der Launcher-Bau gesperrt.
 
 
 Nach Freigabe enthält die einzelne Datei Setup.exe die geprüfte Kunden-MSI mit dem freigegebenen Profil. Vertraulich behandeln. Start im eigenen Windows-Konto unter Windows 11 x64 mit integriertem .NET Framework 4.8 oder höher.
 
 Sind alle drei x64-Laufzeitdateien mindestens auf Stand 14.40, startet der Installer die MSI offline. Andernfalls bietet er den direkten Download der von Microsoft signierten Visual-C++-Laufzeit 14.52.37025.0 an. Erst nach Klick auf „Herunterladen und installieren“ erfolgt der Abruf. Die Laufzeitinstallation kann Administratorrechte verlangen. Bei einer Neustartaufforderung Windows neu starten und danach Setup.exe noch einmal öffnen. Bei einem Abbruch oder einer abweichenden Prüfsumme startet die MSI nicht.
 
-Lokaler Bau mit `python -B scripts/build-setup.py` aus dem Projektverzeichnis. Die Eingabe ist die unveränderte Kunden-MSI unter %LOCALAPPDATA%/KIG/InvoiceBridge-Paketbau/build/Hassfa120. Die Ausgabe landet in einem neuen privaten Unterordner Setup120. Kein Microsoft-Installer wird im Setup gespeichert. Lizenztext und Bootstrapper-Quellcode lassen sich über den Link im Setup-Fenster speichern. Die Quelltexte der Anwendung liegen im installierten Quellarchiv.
+Lokaler Bau mit `python -B scripts/build-setup.py` aus dem Projektverzeichnis. Die Eingabe ist die unveränderte Kunden-MSI unter %LOCALAPPDATA%/KIG/InvoiceBridge-Paketbau/build/Hassfa130. Die Ausgabe landet in einem neuen privaten Unterordner Setup130. Kein Microsoft-Installer wird im Setup gespeichert. Lizenztext und Bootstrapper-Quellcode lassen sich über den Link im Setup-Fenster speichern. Die Quelltexte der Anwendung liegen im installierten Quellarchiv.
 
 Bei jedem neuen Release die produktive MSI erneut prüfen und die Konstanten für Größe und SHA-256 im Launcher anpassen. Für Änderungen der Laufzeit den aktuellen offiziellen x64-Link von https://learn.microsoft.com/cpp/windows/latest-supported-vc-redist verwenden, Microsoft-Signatur und Version prüfen und die unveränderliche Downloadadresse, Größe und Prüfsumme im Launcher aktualisieren. Die äußere EXE ist unsigniert. Die eingebetteten Prüfsummen allein beweisen nicht die Herkunft des Setups.
 
@@ -35,11 +45,11 @@ Im Startmenü „InvoiceBridge - Haßfa TEST“ öffnen. Beim ersten Start legt 
 Für den lokalen Paketbau mit den vorhandenen Offline-Werkzeugen einen freien Ausgabeordner je Variante verwenden. Beispiel für den Testbuild aus dem Projektverzeichnis
 
 ```powershell
-dotnet publish desktop/InvoiceBridge.Desktop.csproj -c Release -r win-x64 --self-contained true -p:IncludeLocalInvoiceConfig=false -p:DebugType=None -p:PilotTest=true -o artifacts/Windows120/Pilot120/publish
+dotnet publish desktop/InvoiceBridge.Desktop.csproj -c Release -r win-x64 --self-contained true -p:IncludeLocalInvoiceConfig=false -p:DebugType=None -p:PilotTest=true -o artifacts/Windows130/Pilot130/publish
 python scripts/package-desktop.py --pilot-test
 ```
 
-Für das neutrale Paket PilotTest=false und Neutral120 verwenden und --pilot-test weglassen. WiX 5.0.2 wird in artifacts/Peter09/compiler erwartet. Pakete nur aus einem kontrollierten Arbeitsverzeichnis erstellen. Vor Weitergabe sind fachliche Freigabe, Lizenzprüfung und ein unabhängiger Installationstest erforderlich.
+Für das neutrale Paket PilotTest=false und Neutral130 verwenden und --pilot-test weglassen. WiX 5.0.2 wird in artifacts/Peter09/compiler erwartet. Pakete nur aus einem kontrollierten Arbeitsverzeichnis erstellen. Vor Weitergabe sind fachliche Freigabe, Lizenzprüfung und ein unabhängiger Installationstest erforderlich.
 
 ## Getrennte Variante „InvoiceBridge für Haßfa“
 
@@ -49,7 +59,7 @@ Die MSI setzt Windows x64 mit Microsoft Visual C++ v14 x64 ab 14.40 voraus. Vor 
 
 Die Variante verlangt einen separat überprüften sichtbaren Briefkopf. Der Vergleich nutzt das obere Sechstel des gerenderten RGB-Seitenbilds bei 150 dpi. Nur ein einheitlicher geprüfter Ausschnitt eignet sich als Referenz. Bei abweichendem oder leerem Briefkopf wird die Rechnung blockiert. Der Kontoinhaber muss in dieser Version dem Aussteller entsprechen. Vor Weitergabe alle vier Originale und Negativfälle am installierten Produkt prüfen.
 
-`python -B scripts/package-desktop.py --hassfa-internal` erstellt die gemeinsame Paketmechanik mit ausschließlich synthetischen Daten in einem freien Ordner `artifacts/Windows120/HassfaInternal120`. Die Kennzeichnung INTERN TEST, das Installationsverzeichnis, die MSI-Upgrade-ID, das Profil und die Ausgaben sind getrennt. Das interne Muster wird beim Kompilieren über seine Prüfsumme festgelegt. Eine bereits vorhandene abweichende Benutzerkonfiguration blockiert den Export.
+`python -B scripts/package-desktop.py --hassfa-internal` erstellt die gemeinsame Paketmechanik mit ausschließlich synthetischen Daten in einem freien Ordner `artifacts/Windows130/HassfaInternal130`. Die Kennzeichnung INTERN TEST, das Installationsverzeichnis, die MSI-Upgrade-ID, das Profil und die Ausgaben sind getrennt. Das interne Muster wird beim Kompilieren über seine Prüfsumme festgelegt. Eine bereits vorhandene abweichende Benutzerkonfiguration blockiert den Export.
 
 Browserprüfung im isolierten internen Testprofil mit installiertem Edge, Node und Playwright
 
@@ -68,7 +78,7 @@ Das Paket mit dem Zusatz INTERN TEST weist Originale absichtlich ab. Es enthält
 
 Erst nach Klaus’ fachlicher Bestätigung den exakten Stand des lokalen Profils einschließlich Steuernummer, Kontoinhaber und Kontoverbindung für die Abnahme binden. Dazu den sichtbaren Kopf des ersten Originals und den unabhängig bestätigten Kontoinhaber verwenden. Bei abweichendem Kontoinhaber stoppen. Kein automatischer Rückgriff auf das allgemeine Benutzerprofil. Die privaten Dateien approved.json und freigabe.sha256 gehören ausschließlich unter %LOCALAPPDATA%\KIG\InvoiceBridge-Paketbau\Abnahme. Die Prüfsumme bindet die geprüften Bytes und ersetzt keine fachliche Bestätigung.
 
-`python -B scripts/package-desktop.py --hassfa-acceptance` prüft die Freigabe, die vier Briefköpfe und Steuernummern und erstellt das eigene Paket außerhalb des Checkouts in einem neuen Ordner unter InvoiceBridge-Paketbau\build\HassfaAbnahme120. Die EXE enthält das lesbare Profil. Nur intern und lokal aufbewahren. Nicht weitergeben.
+`python -B scripts/package-desktop.py --hassfa-acceptance` prüft die Freigabe, die vier Briefköpfe und Steuernummern und erstellt das eigene Paket außerhalb des Checkouts in einem neuen Ordner unter InvoiceBridge-Paketbau\build\HassfaAbnahme130. Die EXE enthält das lesbare Profil. Nur intern und lokal aufbewahren. Nicht weitergeben.
 
 1. Im frischen Windows-Benutzerkonto die MSI öffnen und „InvoiceBridge für Haßfa - ABNAHME“ über das Startmenü starten. Keine weitere Einrichtung. Icon, Hersteller, Version, Ausgabeziel und Hinweis auf 50 Dateien kontrollieren.
 2. Zuerst das Original mit der Endung 102249353 wählen. Vorschau, Daten und validierte Ausgabe in einem leeren lokalen Ordner prüfen.

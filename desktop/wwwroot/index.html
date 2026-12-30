@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="icon" href="/InvoiceBridge.ico">
+<link rel="stylesheet" href="/viewer.css">
 <title>InvoiceBridge</title>
 <link rel="stylesheet" href="/site.css">
 <link rel="stylesheet" href="/local.css">
@@ -12,16 +13,22 @@
 <script defer src="/batch.js"></script>
 <script defer src="/csv.js"></script>
 <script defer src="/settings.js"></script>
+<script defer src="/viewer.js"></script>
 </head>
 <body>
 <header class="masthead"><div class="shell brand">
   <img src="/InvoiceBridge.png" width="42" height="42" alt="">
-  <span>InvoiceBridge<span class="vendor">von KIG Software Solutions</span></span><span class="version">1.2.0</span><span class="local">● &nbsp; Lokal auf diesem PC</span>
+  <span>InvoiceBridge<span class="vendor">von KIG Software Solutions</span></span><span class="version">1.3.0</span><span class="local">● &nbsp; Lokal auf diesem PC</span>
   <div class="session"><button id="preferences">Einstellungen</button><button id="exit">Beenden</button></div>
 </div></header>
 <main class="shell">
 <div id="launch-mode" hidden></div>
 <div id="pilot" role="alert" hidden></div>
+<nav class="modes" aria-label="Arbeitsbereich">
+  <button id="create-mode" aria-pressed="true" aria-controls="converter"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="M14 3H5v18h14V8zM14 3v5h5M8 14h8m-4-4v8"/></svg>Erstellen</button>
+  <button id="view-mode" aria-pressed="false" aria-controls="viewer"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><circle cx="10" cy="10" r="7.5"/><path d="m15 15 7 7M6 10l3 3 5-6"/></svg>Ansehen &amp; prüfen</button>
+</nav>
+<div id="converter">
 <div class="row heading"><div><small><span id="format-name">Rechnungsprofil</span> &nbsp; / &nbsp; ZUGFeRD</small><h1 id="title">Rechnung umwandeln</h1></div>
 <button class="secondary" id="another" hidden>Neuer Vorgang</button></div>
 <section id="welcome" class="panel" hidden>
@@ -112,6 +119,56 @@
   </article>
 </section>
 <p id="hint">Einseitige Originale bis 1 MiB · Bis zu 50 Rechnungen · Erst prüfen, dann speichern.</p>
+</div>
+<section id="viewer" hidden aria-labelledby="view-title">
+  <div class="row heading">
+    <div><small>Rechnungseingang</small><h1 id="view-title">E-Rechnung prüfen</h1></div>
+    <button class="secondary" id="view-reset" hidden>Andere Datei</button>
+  </div>
+  <div id="view-start">
+    <label for="view-file" id="view-drop">
+      <svg viewBox="0 0 124 112" width="124" height="112" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true">
+        <circle cx="62" cy="56" r="52" stroke="none" fill="#e1efed"/>
+        <path d="M37 12h38l17 17v62a5 5 0 0 1-5 5H37a5 5 0 0 1-5-5V17a5 5 0 0 1 5-5Z" fill="#fff"/>
+        <path d="M75 12v17h17M45 34h15M45 47h32M45 56h24M45 77h12"/>
+        <circle cx="84" cy="76" r="19" fill="#165c61"/><path stroke="white" stroke-width="3" d="m75 76 6 6 12-13"/>
+      </svg>
+      <strong>Rechnung hier ablegen</strong>
+      <span>ZUGFeRD als PDF oder XRechnung als XML</span>
+      <span class="primary">Datei auswählen</span>
+      <small>PDF bis 10 MiB · XML bis 1 MiB</small>
+      <input id="view-file" type="file" accept=".pdf,.xml,application/pdf,application/xml,text/xml" aria-label="E-Rechnung auswählen">
+    </label>
+    <aside><h2>Was wird geprüft?</h2>
+      <h3>Rechnungsdaten</h3><p>Pflichtangaben, Beträge und Steuerregeln im elektronischen Datensatz.</p>
+      <h3>PDF und XML</h3><p>Bei ZUGFeRD zusätzlich die Einbettung der XML und das PDF/A-Format.</p>
+      <h3>Dein Abgleich</h3><p>Vergleiche das Original mit den ausgelesenen Daten. Prüfe besonders den Zahlbetrag und die Bankverbindung.</p>
+    </aside>
+  </div>
+  <div role="status" id="view-message" aria-live="polite"></div>
+  <section id="view-result" hidden>
+    <div id="view-summary" class="row">
+      <div><small id="view-kind"></small><h2 id="view-number"></h2><span id="view-filename"></span></div>
+      <div><small>Zahlbetrag laut XML</small><strong id="view-due"></strong></div>
+    </div>
+    <details id="view-report"><summary></summary><div id="view-checks"></div></details>
+    <div id="view-columns">
+      <section id="view-original">
+        <div class="row"><h2>Original</h2><button class="link" id="view-zoom">Vergrößern</button></div>
+        <div id="view-pages"><button class="link" id="view-prev">Zurück</button><span id="view-counter"></span><button class="link" id="view-next">Weiter</button></div>
+        <p id="page-error" role="status"></p><img id="view-image" alt="Originalseite der Rechnung">
+      </section>
+      <article id="view-sheet">
+        <div class="row"><h2>Rechnungsdaten</h2><button class="link" id="view-xml">XML speichern ↓</button></div>
+        <div id="view-data"></div>
+        <div id="view-pay" hidden>
+          <button class="secondary" id="view-qr" aria-expanded="false">GiroCode anzeigen</button>
+          <div id="view-code" hidden><img alt="GiroCode für die angezeigten Zahlungsdaten"><p>Empfänger, IBAN und Betrag vor der Freigabe in der Banking-App prüfen.</p></div>
+        </div>
+      </article>
+    </div>
+  </section>
+</section>
 <dialog id="large"><button id="close" class="secondary">Schließen</button><img alt="Vergrößertes Original"></dialog>
 <details id="licenses">
   <summary>Lizenz und Quellcode</summary>
