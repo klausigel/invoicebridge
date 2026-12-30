@@ -26,7 +26,7 @@ const assert=require('node:assert/strict'),{create}=require('./hassfa-negative.c
    assert((await loc('drop').textContent()).includes('Bis zu 50'));
  }else await loc('pilot').waitFor();
  assert.equal(await page.locator('.vendor').textContent(),'von KIG Software Solutions');
- assert.equal(await page.locator('.version').textContent(),'1.3.0');
+ assert.equal(await page.locator('.version').textContent(),'1.4.0');
  assert(!await loc('welcome').isVisible());
  if(process.argv.includes('--conflict')){
    assert((await loc('pilot').textContent()).includes('Export gesperrt'));
@@ -38,7 +38,7 @@ const assert=require('node:assert/strict'),{create}=require('./hassfa-negative.c
  await loc('preferences').click();
  await loc('standard-path').waitFor();
  assert(!await loc('master').isVisible());
- assert((await loc('diagnosis').textContent()).includes('1.3.0'));
+ assert((await loc('diagnosis').textContent()).includes('1.4.0'));
  await loc('dismiss').click();
  const sample={name:'InvoiceBridge TEST'};
  stage='foreign issuers';

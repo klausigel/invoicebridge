@@ -1,6 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
-    <Version>1.3.0</Version>
+    <Version>1.4.0</Version>
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
     <Product>InvoiceBridge</Product>
     <Company>KIG Software Solutions</Company>
@@ -50,4 +50,14 @@
     <Content Include="wwwroot/*" CopyToOutputDirectory="PreserveNewest" />
     <ProjectReference Include="../Kig.InvoiceBridge.csproj" AdditionalProperties="IncludeLocalInvoiceConfig=false" />
   </ItemGroup>
+  <!-- Optional build-time accelerator. End users only need the bundled JRE. -->
+  <Target Name="BuildInvoiceBatch" BeforeTargets="AssignTargetPaths" Condition="Exists('../.tools/Mustang-CLI-2.26.0.jar') and '$(DesignTimeBuild)' != 'true'">
+    <Exec Command="javac --release 21 -version" IgnoreExitCode="true" IgnoreStandardErrorWarningFormat="true" StandardOutputImportance="Low" StandardErrorImportance="Low">
+      <Output TaskParameter="ExitCode" PropertyName="_BatchCompilerExit" />
+    </Exec>
+    <Exec Condition="'$(_BatchCompilerExit)' == '0'" Command="javac -proc:none --release 21 -encoding UTF-8 -cp ../.tools/Mustang-CLI-2.26.0.jar -d &quot;$(IntermediateOutputPath)batch&quot; InvoiceBatch.java" />
+    <ItemGroup Condition="'$(_BatchCompilerExit)' == '0'">
+      <Content Include="$(IntermediateOutputPath)batch/InvoiceBatch.class" Link="InvoiceBatch.class" CopyToOutputDirectory="PreserveNewest" />
+    </ItemGroup>
+  </Target>
 </Project>

@@ -35,17 +35,26 @@ static class Viewer
             "BR-CO-16" => "Zahlbetrag, Brutto, Vorauszahlungen oder Rundung stimmen nicht überein.",
             "BR-CO-17" => "Der Steuerbetrag passt nicht zu Steuersatz und Bemessungsgrundlage.",
             "BR-CO-25" => "Fälligkeit oder Zahlungsbedingungen fehlen.",
+            "PEPPOL-EN16931-R008" => "Die XML enthält mindestens ein leeres Element.",
+            "PEPPOL-EN16931-R001" => "Die Kennung des Geschäftsprozesses fehlt.",
+            "PEPPOL-EN16931-R020" => "Die elektronische Adresse des Verkäufers fehlt.",
+            "PEPPOL-EN16931-R010" => "Die elektronische Adresse des Käufers fehlt.",
+            "BR-DE-15" => "Die Käuferreferenz (BT-10) fehlt.",
+            "BR-DE-21" => "Die Profilkennung (BT-24) entspricht nicht dem empfohlenen Format für XRechnung.",
+            "BR-DE-2" => "Die Kontaktangaben des Verkäufers (BG-6) fehlen.",
             "BR-DE-TMP-32" => "Ein Leistungsdatum oder Leistungszeitraum wird empfohlen.",
             _ => Regex.Replace(value.Split(" from /")[0], @"\s+", " ").Trim()
         };
         return (code.Length == 0 || hint.Contains(code) ? "" : code + " · ") + hint[..Math.Min(360, hint.Length)];
     }
 
-    static async Task<Check> Rules(ToolPaths tools, string file, string name, CancellationToken token)
+    static async Task<Check> Rules(ToolPaths tools, string file, string name, CancellationToken token, BatchValidator? validator = null, Guid? batch = null)
     {
         try
         {
-            var (report, failed) = await Bridge.ValidationReport(tools.Java,
+            var result = validator != null && batch is Guid id && id != Guid.Empty
+                ? await validator.Check(tools, file, id, token) : null;
+            var (report, failed) = result ?? await Bridge.ValidationReport(tools.Java,
                 ["-Dstdout.encoding=UTF-8", "-Dfile.encoding=UTF-8", "-jar", tools.Mustang, "--action", "validate", "--source", file, "--disable-file-logging"], file + ".check", token);
             var results = report.Descendants().Where(x => x.Name.LocalName == "summary").Select(x => (string?)x.Attribute("status")).ToArray();
             var messages = report.Descendants().Where(x => x.Name.LocalName is "error" or "fatal" or "warning" or "notice")
@@ -68,7 +77,7 @@ static class Viewer
         catch (Exception) when (!token.IsCancellationRequested) { return new(name, "unknown", ["Die PDF/A-Prüfung konnte nicht abgeschlossen werden."]); }
     }
 
-    internal static async Task<IResult> Open(HttpRequest request, int? page = null)
+    internal static async Task<IResult> Open(HttpRequest request, int? page = null, BatchValidator? validator = null, Guid? batch = null)
     {
         var token = request.HttpContext.RequestAborted;
         var temp = Directory.CreateTempSubdirectory("InvoiceBridge-view-");
@@ -107,7 +116,7 @@ static class Viewer
             var invoice = InvoiceView.Parse(xml);
             File.WriteAllBytes(xmlPath, xml);
             var tools = Pipeline.Tools();
-            var tasks = new List<Task<Check>> { Rules(tools, xmlPath, "Rechnungsdaten · Mustang", token) };
+            var tasks = new List<Task<Check>> { Rules(tools, xmlPath, "Rechnungsdaten · Mustang", token, validator, batch) };
             if (pdf)
             {
                 tasks.Add(Rules(tools, pdfPath, "ZUGFeRD-Hybrid · Mustang", token));

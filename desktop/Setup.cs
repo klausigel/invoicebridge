@@ -16,8 +16,8 @@ using System.Windows.Forms;
 [assembly: AssemblyTitle("InvoiceBridge für Haßfa – Setup")]
 [assembly: AssemblyProduct("InvoiceBridge für Haßfa")]
 [assembly: AssemblyCompany("KIG Software Solutions")]
-[assembly: AssemblyVersion("1.3.0.0")]
-[assembly: AssemblyFileVersion("1.3.0.0")]
+[assembly: AssemblyVersion("1.4.0.0")]
+[assembly: AssemblyFileVersion("1.4.0.0")]
 
 sealed class Setup : Form
 {
@@ -61,7 +61,7 @@ sealed class Setup : Form
             Image=Image.FromStream(Assembly.GetExecutingAssembly().GetManifestResourceStream("Logo")) };
         Place(picture,24,22,56,56);
         Place(new Label {Text=Product,Font=new Font("Segoe UI",18,FontStyle.Bold),ForeColor=Petrol},95,17,458,40);
-        Place(new Label {Text="von KIG Software Solutions    ·    1.3.0",ForeColor=Petrol},98,55,442,28);
+        Place(new Label {Text="von KIG Software Solutions    ·    1.4.0",ForeColor=Petrol},98,55,442,28);
         Place(message,26,102,516,114);
         Place(bar,28,219,508,6);
         next.BackColor=Petrol; next.ForeColor=Color.White; next.FlatStyle=FlatStyle.Flat;
@@ -206,7 +206,7 @@ sealed class Setup : Form
         var folder=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
             "KIG","Setup-"+Guid.NewGuid().ToString("N"));
         var runtime=Path.Combine(folder,"VC_redist.x64.exe");
-        var msi=Path.Combine(folder,"InvoiceBridge-Hassfa-1.3.0-win-x64.msi");
+        var msi=Path.Combine(folder,"InvoiceBridge-Hassfa-1.4.0-win-x64.msi");
         bool fetching=false;
         try
         {

@@ -13,12 +13,13 @@
 <script defer src="/batch.js"></script>
 <script defer src="/csv.js"></script>
 <script defer src="/settings.js"></script>
+<script defer src="/inbox.js"></script>
 <script defer src="/viewer.js"></script>
 </head>
 <body>
 <header class="masthead"><div class="shell brand">
   <img src="/InvoiceBridge.png" width="42" height="42" alt="">
-  <span>InvoiceBridge<span class="vendor">von KIG Software Solutions</span></span><span class="version">1.3.0</span><span class="local">● &nbsp; Lokal auf diesem PC</span>
+  <span>InvoiceBridge<span class="vendor">von KIG Software Solutions</span></span><span class="version">1.4.0</span><span class="local">● &nbsp; Lokal auf diesem PC</span>
   <div class="session"><button id="preferences">Einstellungen</button><button id="exit">Beenden</button></div>
 </div></header>
 <main class="shell">
@@ -122,8 +123,8 @@
 </div>
 <section id="viewer" hidden aria-labelledby="view-title">
   <div class="row heading">
-    <div><small>Rechnungseingang</small><h1 id="view-title">E-Rechnung prüfen</h1></div>
-    <button class="secondary" id="view-reset" hidden>Andere Datei</button>
+    <div><small>Rechnungseingang</small><h1 id="view-title">E-Rechnungen prüfen</h1></div>
+    <button class="secondary" id="view-reset" hidden>Neuer Vorgang</button>
   </div>
   <div id="view-start">
     <label for="view-file" id="view-drop">
@@ -133,11 +134,11 @@
         <path d="M75 12v17h17M45 34h15M45 47h32M45 56h24M45 77h12"/>
         <circle cx="84" cy="76" r="19" fill="#165c61"/><path stroke="white" stroke-width="3" d="m75 76 6 6 12-13"/>
       </svg>
-      <strong>Rechnung hier ablegen</strong>
+      <strong>Rechnungen hier ablegen</strong>
       <span>ZUGFeRD als PDF oder XRechnung als XML</span>
-      <span class="primary">Datei auswählen</span>
-      <small>PDF bis 10 MiB · XML bis 1 MiB</small>
-      <input id="view-file" type="file" accept=".pdf,.xml,application/pdf,application/xml,text/xml" aria-label="E-Rechnung auswählen">
+      <span class="primary">Dateien auswählen</span>
+      <small>Bis zu 50 Dateien · je PDF 10 MiB · je XML 1 MiB</small>
+      <input id="view-file" multiple type="file" accept=".pdf,.xml,application/pdf,application/xml,text/xml" aria-label="E-Rechnungen auswählen">
     </label>
     <aside><h2>Was wird geprüft?</h2>
       <h3>Rechnungsdaten</h3><p>Pflichtangaben, Beträge und Steuerregeln im elektronischen Datensatz.</p>
@@ -146,12 +147,25 @@
     </aside>
   </div>
   <div role="status" id="view-message" aria-live="polite"></div>
+  <button id="in-stop" class="link" hidden>Prüfung abbrechen</button>
+  <progress id="in-progress" hidden aria-label="Rechnungen geprüft"></progress>
+  <section id="inbox" hidden aria-label="Zahlungsübersicht">
+    <div id="in-totals" role="status"></div>
+    <div class="in-tools">
+      <label><input type="checkbox" id="in-all" data-independent> Alle wählbaren</label>
+      <label>Sortieren nach <select id="in-sort"><option value="due">Fälligkeit</option><option value="seller">Lieferant</option><option value="discount">Skontofrist</option><option value="input">Dateiauswahl</option></select></label>
+    </div>
+    <div id="in-list"></div>
+    <p>Öffne eine Rechnung für Details. Die Auswahl dient nur der Summe. Es wird keine Zahlung ausgelöst.</p>
+  </section>
   <section id="view-result" hidden>
+    <button class="link" id="in-back" hidden>← Zur Übersicht</button>
     <div id="view-summary" class="row">
       <div><small id="view-kind"></small><h2 id="view-number"></h2><span id="view-filename"></span></div>
       <div><small>Zahlbetrag laut XML</small><strong id="view-due"></strong></div>
     </div>
-    <details id="view-report"><summary></summary><div id="view-checks"></div></details>
+    <button id="view-status" aria-controls="view-report"><span></span><b>Zum Prüfprotokoll ↓</b></button>
+    <div id="in-alert" hidden></div>
     <div id="view-columns">
       <section id="view-original">
         <div class="row"><h2>Original</h2><button class="link" id="view-zoom">Vergrößern</button></div>
@@ -167,6 +181,7 @@
         </div>
       </article>
     </div>
+    <details id="view-report"><summary>Technisches Prüfprotokoll</summary><div id="view-checks"></div></details>
   </section>
 </section>
 <dialog id="large"><button id="close" class="secondary">Schließen</button><img alt="Vergrößertes Original"></dialog>

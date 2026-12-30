@@ -94,7 +94,10 @@ static class App
         app.MapPost("/local/settings/sample", (HttpRequest request) => session.Sample(request));
         app.MapPost("/local/settings/profile", (ProfileInput data) => session.SaveSettings(data));
 #endif
-        app.MapPost("/local/view", (HttpRequest request) => Viewer.Open(request));
+        using var validator = new BatchValidator();
+        app.MapPost("/local/view", (HttpRequest request, Guid? batch) =>
+            Viewer.Open(request, validator: validator, batch: batch));
+        app.MapPost("/local/view/end", () => { validator.Stop(); return Results.NoContent(); });
         app.MapPost("/local/view/page", (HttpRequest request, int number) => Viewer.Open(request,number));
         app.MapPost("/local/settings", () => session.Settings());
         app.MapPost("/local/settings/output", (FolderSetting data) => session.RememberFolder(data));

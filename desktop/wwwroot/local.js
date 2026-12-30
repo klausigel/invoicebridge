@@ -24,7 +24,7 @@ async function request(action,data,stream=false){
 }
 function update(){
   document.body.toggleAttribute('data-busy',busy);
-  for(const node of document.querySelectorAll('button,input'))node.disabled=busy;
+  for(const node of document.querySelectorAll('button,input:not([data-independent])'))node.disabled=busy;
   if(batch)updateBatch();
   if(!invoice)return;
   by('company').textContent=invoice.profile||'Stammdaten einmalig einrichten';

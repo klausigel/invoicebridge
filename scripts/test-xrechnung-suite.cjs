@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
-// node scripts/test-xrechnung-suite.cjs <KoSIT testsuite/instances/standard>
+// node scripts/test-xrechnung-suite.cjs <KoSIT testsuite/instances/standard> [--batch]
 const {desktopSession,idle}=require('./desktop-session.cjs');
 const path=require('node:path'),fs=require('node:fs'),os=require('node:os');
 const fixtures=path.resolve(process.argv[2]);
@@ -8,16 +8,23 @@ const root=fs.mkdtempSync(path.join(os.tmpdir(),'bridge-xr-'));
 let passed=0;
 desktopSession(root,'--setup-test',async p=>{
  await p.click('#view-mode');
- for(const name of files){
-  await p.setInputFiles('#view-file',path.join(fixtures,name));
+ const grouped=process.argv.includes('--batch');
+ for(let i=0;i<files.length;i+=grouped?50:1){
+  const selection=files.slice(i,i+(grouped?50:1));
+  await p.setInputFiles('#view-file',selection.map(name=>path.join(fixtures,name)));
   await idle(p);
-  const check=await p.evaluate(()=>({
-   valid:by('view-report').dataset.state==='ok'&&!by('view-result').hidden,
-   complete:!!document.querySelector('.view-line')&&!!by('view-number').textContent&&!by('view-due').textContent.includes('angegeben'),
-   codes:by('view-checks').textContent.match(/\b(?:BR|PEPPOL|UBL|CII|XR|SCH)-[A-Z0-9-]+/g)||[]
-  }));
-  if(check.valid&&check.complete)passed++;
-  else console.log('FAIL',name,check);
+  if(selection.length>1)await p.selectOption('#in-sort','input');
+  for(const [index,name] of selection.entries()){
+   if(selection.length>1)await p.locator('.in-item').nth(index).click();
+   const check=await p.evaluate(()=>({
+    valid:by('view-report').dataset.state==='ok'&&!by('view-result').hidden,
+    complete:!!document.querySelector('.view-line')&&!!by('view-number').textContent&&!by('view-due').textContent.includes('angegeben'),
+    codes:by('view-checks').textContent.match(/\b(?:BR|PEPPOL|UBL|CII|XR|SCH)-[A-Z0-9-]+/g)||[]
+   }));
+   if(check.valid&&check.complete)passed++;
+   else console.log('FAIL',name,check);
+   if(selection.length>1)await p.click('#in-back');
+  }
   if(await p.isVisible('#view-reset'))await p.click('#view-reset');
  }
  console.log('XRechnung standard:',passed,'/',files.length);

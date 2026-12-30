@@ -1,6 +1,6 @@
 # InvoiceBridge – Versionsfahrplan
 
-InvoiceBridge soll den Rechnungseingang und -ausgang lokal auf dem Windows-PC unterstützen. Ab 1.4.0 beschreibt dieser Fahrplan Vorschläge. Umfang, Reihenfolge und Termine sind offen.
+InvoiceBridge soll den Rechnungseingang und -ausgang lokal auf dem Windows-PC unterstützen. Ab 1.5.0 beschreibt dieser Fahrplan Vorschläge. Umfang, Reihenfolge und Termine sind offen.
 
 ## 1.3.0 – E-Rechnungen ansehen und prüfen · umgesetzt
 
@@ -10,7 +10,7 @@ InvoiceBridge soll den Rechnungseingang und -ausgang lokal auf dem Windows-PC un
 
 Die [Desktop-Dokumentation](desktop/README.md) beschreibt den Funktionsumfang und die Prüfgrenzen. Der unabhängige KoSIT-Vergleich gehört zu den Entwicklungstests.
 
-## 1.4.0 – Rechnungseingang und Zahlungsübersicht
+## 1.4.0 – Rechnungseingang und Zahlungsübersicht · in Erprobung
 
 - Mehrere E-Rechnungen gemeinsam öffnen und nach Lieferant, Rechnungsnummer, Betrag und Fälligkeit überblicken.
 - Ausgewählte Beträge je Währung summieren. Skontofristen und mögliche Ersparnis anzeigen, sofern die Angaben eindeutig sind.
@@ -36,4 +36,4 @@ Die [Desktop-Dokumentation](desktop/README.md) beschreibt den Funktionsumfang un
 
 ## 2.0.0 – Allgemein vermarktbare Produktversion
 
-Ziel ist eine Version, die weitere Unternehmen eigenständig einrichten und nutzen können. Der konkrete Funktionsumfang und die Kriterien für die Freigabe sind noch festzulegen.
+Ziel ist eine Version, die weitere Unternehmen eigenständig einrichten und nutzen können. Die Überschrift soll ohne feste Profilnamen auskommen. Hinweise zu unterstützten Formaten gehören direkt an die Dateiauswahl. Der konkrete Funktionsumfang und die Kriterien für die Freigabe sind noch festzulegen.

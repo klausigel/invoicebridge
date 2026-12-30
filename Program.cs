@@ -448,6 +448,9 @@ internal static class Program
         foreach (var variable in new[] { "TMP", "TEMP", "TMPDIR" }) info.Environment[variable] = directory;
         if (Path.GetFileNameWithoutExtension(file) == "java")
             info.Environment["JDK_JAVA_OPTIONS"] = (FastLocalTools ? "-XX:TieredStopAtLevel=1 " : "") + $"-Djava.io.tmpdir=\"{directory}\"";
+        // Redirected Java output otherwise inherits the Windows console code page.
+        if (args.Contains("-Dstdout.encoding=UTF-8"))
+            info.StandardOutputEncoding = System.Text.Encoding.UTF8;
         foreach (var arg in args) info.ArgumentList.Add(arg);
         using var process = Process.Start(info) ?? throw new IOException("Werkzeug konnte nicht gestartet werden.");
         var stdout = process.StandardOutput.ReadToEndAsync();

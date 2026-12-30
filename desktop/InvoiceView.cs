@@ -17,7 +17,20 @@ sealed class InvoiceView
     static IEnumerable<XElement> Many(XElement? parent, XName name) => parent?.Elements(name) ?? [];
     record Party(string Name, string Street, string City, string Country, string Vat, string Contact);
     record Item(string Name, string Detail, string Quantity, string Unit, string Price, string Rate, string Amount);
-    record Account(string Code, string Holder, string Iban, string Bic);
+    record Account(string Code, string Holder, string Iban, string Bic)
+    {
+        public bool Invalid
+        {
+            get
+            {
+                var id = Iban.Replace(" ", "").ToUpperInvariant();
+                if (!id.StartsWith("DE", StringComparison.Ordinal) && !id.StartsWith("NL", StringComparison.Ordinal)) return false;
+                try { new PaymentDetails(id, Holder, Bic.ToUpperInvariant(), "").Validate(Holder, true); }
+                catch (InvalidDataException) { return true; }
+                return false;
+            }
+        }
+    }
     public string Syntax { get; }
     public string Profile { get; }
     public string Number { get; }
@@ -44,6 +57,10 @@ sealed class InvoiceView
     public object[] Taxes { get; }
     public object[] Accounts { get; }
     public string Guide { get; }
+    public bool OtherPayee { get; }
+    public bool ConflictingReferences { get; }
+    public bool ConflictingDates { get; }
+    public bool CreditNote { get; }
     readonly bool unambiguous;
 
     internal static InvoiceView Parse(byte[] xml)
@@ -121,7 +138,11 @@ sealed class InvoiceView
                 return new Account(V(t.Element(A + "TypeCode")), V(account?.Element(A + "AccountName")), V(account?.Element(A + "IBANID")),
                     V(t.Element(A + "PayeeSpecifiedCreditorFinancialInstitution")?.Element(A + "BICID")));
             }).ToArray();
-            unambiguous = root.Descendants(A + "IBANID").Count() == 1 && settlement?.Element(A + "PayeeTradeParty") == null;
+            OtherPayee = settlement?.Element(A + "PayeeTradeParty") != null;
+            ConflictingDates = Many(settlement, A + "SpecifiedTradePaymentTerms")
+                .Elements(A + "DueDateDateTime").Elements(U + "DateTimeString").Select(V).Distinct().Skip(1).Any();
+            ConflictingReferences = Many(settlement, A + "PaymentReference").Select(V).Distinct().Skip(1).Any();
+            unambiguous = root.Descendants(A + "IBANID").Count() == 1 && !OtherPayee;
         }
         else
         {
@@ -169,14 +190,21 @@ sealed class InvoiceView
                 var account = t.Element(G + "PayeeFinancialAccount");
                 return new Account(V(t.Element(B + "PaymentMeansCode")), V(account?.Element(B + "Name")), V(account?.Element(B + "ID")), V(account?.Element(G + "FinancialInstitutionBranch")?.Element(B + "ID")));
             }).ToArray();
-            unambiguous = !credit && root.Element(G + "PayeeParty") == null && root.Descendants(G + "PayeeFinancialAccount").Elements(B + "ID").Count() == 1;
+            OtherPayee = root.Element(G + "PayeeParty") != null;
+            ConflictingDates = root.Elements(B + "DueDate").Concat(root.Elements(G + "PaymentMeans")
+                .Elements(B + "PaymentDueDate")).Select(V).Distinct().Skip(1).Any();
+            ConflictingReferences = root.Elements(G + "PaymentMeans").Elements(B + "PaymentID").Select(V).Distinct().Skip(1).Any();
+            unambiguous = !credit && !OtherPayee && root.Descendants(G + "PayeeFinancialAccount").Elements(B + "ID").Count() == 1;
         }
+        CreditNote = credit || Type == "381";
+        if (ConflictingDates) DueDate = "";
+        if (ConflictingReferences) Reference = "";
         Profile = Guide.Contains("xrechnung", StringComparison.OrdinalIgnoreCase) ? "XRechnung" : Syntax + "-Rechnung";
     }
 
     internal byte[]? Qr()
     {
-        if (!unambiguous || Type != "380" || Currency != "EUR" || Accounts is not [Account a] ||
+        if (!unambiguous || ConflictingDates || ConflictingReferences || Type != "380" || Currency != "EUR" || Accounts is not [Account a] ||
             a.Code is not ("58" or "30") || a.Holder.Length == 0 || Reference.Length == 0 ||
             !decimal.TryParse(Due, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var amount)) return null;
         try
