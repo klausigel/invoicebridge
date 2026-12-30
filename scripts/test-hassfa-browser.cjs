@@ -18,6 +18,11 @@ const {chromium}=require('playwright'),fs=require('fs'),path=require('path'),os=
  await page.goto(url+'/#'+key);
  const loc=id=>page.locator('#'+id);
  await loc('drop').waitFor();
+ await page.waitForFunction(()=>document.querySelector('#format-name').textContent==='Automatisch · BEOSYS oder KIG');
+ if(await page.title()!=='InvoiceBridge'||/Haßfa|Hassfa/i.test(await page.locator('body').innerText())||
+    !(await loc('csv-format').textContent()).includes('10 Spalten')||
+    !(await loc('pdf-format').textContent()).includes('19 %'))throw Error('Neutral branding');
+ console.log('PASS neutral branding and format hints');
 
  if(fixtures==='--negative'){
    stage='synthetic errors';
@@ -30,12 +35,13 @@ const {chromium}=require('playwright'),fs=require('fs'),path=require('path'),os=
    await loc('setup').click();
    await loc('m-tax').waitFor();
    const source=path.join(process.env.LOCALAPPDATA,'KIG','InvoiceBridge','config','appsettings.json');
-   const {Hassfa:profile}=JSON.parse(fs.readFileSync(source,'utf8').replace(/^\uFEFF/,''));
-   for(const field of ['Name','Street','Zip','City','Iban','Bic'])await loc('m-'+field.toLowerCase()).fill(profile[field]);
+   const config=JSON.parse(fs.readFileSync(source,'utf8').replace(/^\uFEFF/,''));
+   const profile=config.Company??config.Hassfa;
+   for(const field of ['Name','Street','Zip','City','Iban','Bic'])await (['Iban','Bic'].includes(field)?page.locator('#accounts [data-key='+field.toLowerCase()+']').first():loc('m-'+field.toLowerCase())).fill(profile[field]);
    await loc('m-tax').fill(profile.TaxId);
-   await page.locator('#master-form button').click();
-   await page.waitForSelector('#setting-status[data-state=ok]');
-   await loc('dismiss').click();
+   await loc('confirmed').check();
+   await page.locator('#save-master').click();
+   await page.waitForSelector('#settings',{state:'hidden'});
    if(await loc('welcome').isVisible())throw Error();
    console.log('PASS first-use profile creation');
  }
@@ -43,30 +49,30 @@ const {chromium}=require('playwright'),fs=require('fs'),path=require('path'),os=
    stage='settings before first invoice';
    await loc('preferences').click();
    await loc('standard-path').waitFor();
-   if(!(await loc('diagnosis').textContent()).includes('1.1.3') || await loc('standard-path').inputValue()!==dir)throw Error();
+   if(!(await loc('diagnosis').textContent()).includes('1.2.0') || await loc('standard-path').inputValue()!==dir)throw Error();
    await loc('standard-path').fill('relative');
    await page.locator('#standard button').first().click();
    await page.waitForSelector('#setting-status[data-state=error]');
    await loc('standard-path').fill(dir);
    await page.locator('#standard button').first().click();
    await page.waitForSelector('#setting-status[data-state=ok]');
-   await page.locator('#master summary').click();
+   await page.locator('#master > summary').click();
    const original=await loc('m-city').inputValue();
-   const iban=await loc('m-iban').inputValue();
-   await loc('m-iban').fill('invalid');
-   await page.locator('#master-form button').click();
-   await page.waitForSelector('#setting-status[data-state=error]');
-   await loc('m-iban').fill(iban);
+   const iban=await page.locator('#accounts [data-key=iban]').first().inputValue();
+   await page.locator('#accounts [data-key=iban]').first().fill('invalid');
+   await page.locator('#save-master').click();
+   await page.waitForSelector('#master-status[data-state=error]');
+   await page.locator('#accounts [data-key=iban]').first().fill(iban);
    await loc('m-city').fill('Testort');
-   await page.locator('#master-form button').click();
+   await page.locator('#save-master').click();
    await page.waitForSelector('#setting-status[data-state=ok]');
    await loc('dismiss').click();
    await loc('preferences').click();
    await loc('standard-path').waitFor();
-   await page.locator('#master summary').click();
+   await page.locator('#master > summary').click();
    if(await loc('m-city').inputValue()!=='Testort')throw Error();
    await loc('m-city').fill(original);
-   await page.locator('#master-form button').click();
+   await page.locator('#save-master').click();
    await page.waitForSelector('#setting-status[data-state=ok]');
    await loc('dismiss').click();
    console.log('PASS startup settings, output validation, saved profile, invalid IBAN');
@@ -232,7 +238,7 @@ const {chromium}=require('playwright'),fs=require('fs'),path=require('path'),os=
  await loc('save').click();await page.waitForSelector('#feedback[data-state=error]');
  console.log('PASS collision');
  await loc('exit').click();
- }catch(e){console.log('FAIL',stage,e.name, e.stack?.match(/test-hassfa-browser.cjs:(\d+)/)?.[1]);await page?.locator('#exit').click({timeout:90000}).catch(()=>{});process.exitCode=1}
+ }catch(e){console.log('FAIL',stage,e.name, e.stack?.match(/test-hassfa-browser.cjs:(\d+)/)?.[1]);await page?.keyboard.press('Escape').catch(()=>{});await page?.locator('#exit').click({timeout:5000}).catch(()=>{});process.exitCode=1}
  finally{
    await browser?.close();
    if(proc.exitCode===null){

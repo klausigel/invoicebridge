@@ -6,7 +6,7 @@ const assert=require('node:assert/strict'),{create}=require('./hassfa-negative.c
  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'bridge-pilot-'));
  const exe=process.env.INVOICEBRIDGE_TEST_EXE;
  const internal=process.argv.includes('--internal');
- if(path.basename(path.dirname(exe))!==(internal?'InvoiceBridge-Hassfa-Intern':'InvoiceBridge-Hassfa-Test'))throw Error();
+ if(!process.argv.includes('--staging')&&path.basename(path.dirname(exe))!==(internal?'InvoiceBridge-Hassfa-Intern':'InvoiceBridge-Hassfa-Test'))throw Error();
  const proc=cp.spawn(exe,['--pilot-check',dir],{windowsHide:true,cwd:dir,env:{...process.env,DOTNET_ROOT:dir,DOTNET_ROOT_X64:dir,JAVA_HOME:dir,PATH:path.join(process.env.SystemRoot,'System32')},stdio:['pipe','pipe','pipe']});
  let browser,stage='startup',page;
  try{
@@ -20,12 +20,13 @@ const assert=require('node:assert/strict'),{create}=require('./hassfa-negative.c
  const loc=id=>page.locator('#'+id);
  if(internal){
    await page.waitForSelector('body.pilot');
+   assert.equal(await loc('format-name').textContent(),'Haßfa');
    assert.equal(await page.title(),'InvoiceBridge für Haßfa - INTERN TEST');
    assert((await page.locator('.brand').textContent()).includes('InvoiceBridge für Haßfa'));
    assert((await loc('drop').textContent()).includes('Bis zu 50'));
  }else await loc('pilot').waitFor();
  assert.equal(await page.locator('.vendor').textContent(),'von KIG Software Solutions');
- assert.equal(await page.locator('.version').textContent(),'1.1.3');
+ assert.equal(await page.locator('.version').textContent(),'1.2.0');
  assert(!await loc('welcome').isVisible());
  if(process.argv.includes('--conflict')){
    assert((await loc('pilot').textContent()).includes('Export gesperrt'));
@@ -37,7 +38,7 @@ const assert=require('node:assert/strict'),{create}=require('./hassfa-negative.c
  await loc('preferences').click();
  await loc('standard-path').waitFor();
  assert(!await loc('master').isVisible());
- assert((await loc('diagnosis').textContent()).includes('1.1.3'));
+ assert((await loc('diagnosis').textContent()).includes('1.2.0'));
  await loc('dismiss').click();
  const sample={name:'InvoiceBridge TEST'};
  stage='foreign issuers';

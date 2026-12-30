@@ -185,11 +185,14 @@ internal static class Program
         progress?.Invoke($"PASS pdfa-3b rules={veraResult.Rules} checks={veraResult.Checks}");
         var extracted = await (extraction ?? ExtractAttachmentAsync(tools, candidate, evidence, cancellationToken));
         if (!File.Exists(extracted) || !XNode.DeepEquals(XDocument.Load(xml), XDocument.Load(extracted))) throw new InvalidDataException("Rückextrahierte XML stimmt nicht mit der erzeugten XML überein.");
+        if (File.ReadAllBytes(extracted).AsSpan().StartsWith(System.Text.Encoding.UTF8.Preamble))
+            throw new InvalidDataException("Eingebettete Rechnungs-XML enthält eine unerwartete UTF-8-Signatur.");
         return candidate;
     }
 
-    internal static Task<string> Render(ToolPaths tools, string input, string output, string stage, CancellationToken token) =>
+    internal static Task<string> Render(ToolPaths tools, string input, string output, string stage, CancellationToken token, int? page = null) =>
         Run(tools.Ghostscript, ["-dSAFER", "-dBATCH", "-dNOPAUSE", "-sDEVICE=ppmraw", "-r150",
+            .. (page.HasValue ? new[] { "-dFirstPage=" + page, "-dLastPage=" + page } : Array.Empty<string>()),
             "-dTextAlphaBits=4", "-dGraphicsAlphaBits=4", "-sOutputFile=" + output, input],
             Path.Combine(Path.GetDirectoryName(output)!, stage), token);
 
@@ -259,7 +262,7 @@ internal static class Program
         return new(no, date, delivery, "NetProof GmbH", Match(seller, @"NetProof GmbH (.+) 21376 Salzhausen"), "21376", "Salzhausen", vatId, buyer, street, Match(city, @"^(\d{5}) "), Match(city, @"^\d{5} (.+)$"), name, description, quantity, price, lineNet, rate, net, tax, gross, terms, fields, payment);
     }
 
-    static void WriteXml(Snapshot s, string path)
+    internal static void WriteXml(Snapshot s, string path)
     {
         var invoice = InvoiceDescriptor.CreateInvoice(s.Number, s.Date, CurrencyCodes.EUR);
         invoice.Type = InvoiceType.Invoice;
@@ -291,9 +294,20 @@ internal static class Program
                 xml.Save(path);
             }
         }
+        RemoveUtf8Bom(path);
     }
 
-    static void CheckXml(Snapshot s, XDocument doc)
+    // Some readers decode the attachment to a string before parsing it.
+    // Drop only the UTF-8 signature and preserve every other byte.
+    internal static void RemoveUtf8Bom(string path)
+    {
+        var bytes = File.ReadAllBytes(path);
+        var bom = System.Text.Encoding.UTF8.Preamble;
+        if (bytes.AsSpan().StartsWith(bom))
+            File.WriteAllBytes(path, bytes.AsSpan(bom.Length));
+    }
+
+    internal static void CheckXml(Snapshot s, XDocument doc)
     {
         XNamespace r = "urn:un:unece:uncefact:data:standard:ReusableAggregateBusinessInformationEntity:100";
         var ex = doc.Descendants().Single(x => x.Name.LocalName == "ExchangedDocument");

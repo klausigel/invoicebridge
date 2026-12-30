@@ -112,6 +112,36 @@ sealed partial class Review
         return Results.Json(new { folder = path });
     }
 
+#if !HASSFA && !PILOT_TEST
+    internal async Task<IResult> Sample(HttpRequest request)
+    {
+        if (TestMode || File.Exists(SettingsPath) || displayed != null || revision == Guid.Empty)
+            throw new InvalidDataException("Musterrechnungen sind nur vor der ersten Einrichtung verfügbar.");
+        if (request.ContentType != "application/pdf" || request.ContentLength is not (> 0 and <= 1048576))
+            throw new InvalidDataException("Bitte eine einzelne Original-PDF bis 1 MiB auswählen.");
+        var temp = Directory.CreateTempSubdirectory("InvoiceBridge-sample-");
+        try
+        {
+            var path = Path.Combine(temp.FullName, "sample.pdf");
+            await using (var stream = File.Create(path)) await request.Body.CopyToAsync(stream, request.HttpContext.RequestAborted);
+            var format = DesktopEdition.SelectPdf(path, false);
+            if (format is KigProfile)
+            {
+                var draft = Kig.InvoiceBridge.KigInvoice.ReadSample(path)
+                    ?? throw new InvalidDataException("Bitte eine vollständige KIG-Einzelrechnung wählen.");
+                return Results.Json(new { format = format.DisplayName, name = draft.Seller, street = draft.SellerStreet,
+                    zip = draft.SellerPostcode, city = draft.SellerCity, taxId = draft.FiscalNumber, draft.VatId,
+                    account = new BankEntry("", draft.Payment.Iban, draft.Payment.Bic, true) });
+            }
+            var invoice = format.ReadPdf(path, null);
+            // The address block is the buyer. Never use it to populate the issuer.
+            return Results.Json(new { format = format.DisplayName, invoice.TaxId });
+        }
+        catch (Kig.InvoiceBridge.BridgeException e) { throw new InvalidDataException(e.Message); }
+        finally { temp.Delete(true); }
+    }
+#endif
+
     internal IResult Settings()
     {
         displayed = TestMode ? null : LocalProfile.Load(SettingsPath);
@@ -125,8 +155,15 @@ sealed partial class Review
                 if (!File.Exists(file)) tools.Add(name);
         }
         catch (InvalidDataException) { tools.Add("Werkzeugordner"); }
-        return Results.Json(new { revision, profile = displayed, folder = StandardOutput, defaultFolder = DefaultOutput,
+        return Results.Json(new { revision, supportsKig = DesktopEdition.SupportsKig, profile = displayed, accounts = displayed?.Entries(), folder = StandardOutput, defaultFolder = DefaultOutput,
             folderError, missing = tools, version = typeof(Review).Assembly.GetName().Version!.ToString(3) });
+    }
+
+    void VerifyCompanyChange(LocalProfile profile)
+    {
+        if (documents.Count == 0) return;
+        var next = profile.Validate(profile.TaxId);
+        foreach (var document in documents.Values) document.VerifySeller(next);
     }
 
     internal IResult SaveSettings(ProfileInput data)
@@ -136,11 +173,16 @@ sealed partial class Review
         var tax = displayed?.TaxId ?? data.TaxId?.Trim() ?? "";
         if (documents.Values.Any(s => s.TaxId != tax))
             throw new InvalidDataException("Steuernummer passt nicht zu den ausgewählten Rechnungen.");
+        if (displayed == null && !data.Confirmed)
+            throw new InvalidDataException("Bitte Firmendaten und Konten vor dem Speichern bestätigen.");
+        var vat = string.IsNullOrWhiteSpace(data.VatId) ? null : data.VatId.Trim().ToUpperInvariant();
         var edited = new LocalProfile(data.Name.Trim(), data.Street.Trim(), data.Zip.Trim(), data.City.Trim(),
-            tax, Regex.Replace(data.Iban, @"\s", "").ToUpperInvariant(), data.Bic?.Trim().ToUpperInvariant() ?? "");
+            tax, Accounts: data.Accounts ?? [], VatId: vat);
+        VerifyCompanyChange(edited);
         var next = displayed == null ? edited.Create(SettingsPath) : edited.Update(SettingsPath, displayed.Validate(displayed.TaxId));
         displayed = edited;
+        revision = Guid.NewGuid();
         if (documents.Count > 0) { seller = next; configured = true; verifiedTaxId = tax; }
-        return Results.Json(new { next.Name, taxId = tax, preset = new { next.Street, next.Zip, next.City, next.Account.Iban, next.Account.Bic } });
+        return Results.Json(new { revision, next.Name, taxId = tax, preset = new { next.Street, next.Zip, next.City, next.Account.Iban, next.Account.Bic } });
     }
 }

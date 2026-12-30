@@ -63,7 +63,7 @@ body:not([data-busy]) button:disabled{cursor:default}
 .entry .columns{margin-bottom:1rem}
 @media(max-width:700px){.entry-line{grid-template-columns:1.25rem 1fr;gap:.45rem}.entry-line b,.entry-line span{grid-column:2;text-align:left}}
 .version{font-size:.77rem;padding:.1rem .5rem;background:#31515d;border-radius:.4rem}
-#settings{width:min(37rem,95vw);padding:1.55rem;border-radius:1rem;color:var(--ink);box-shadow:0 12px 50px #10232c33}
+#settings{width:min(60rem,96vw);padding:1.55rem;border-radius:1rem;color:var(--ink);box-shadow:0 12px 50px #10232c33}
 #settings button{position:static;float:none;margin:0}
 #settings form,#settings label{display:grid;gap:.45rem}
 #settings form{gap:.9rem;margin:1rem 0}
@@ -78,6 +78,8 @@ body:not([data-busy]) button:disabled{cursor:default}
 #welcome{margin-bottom:1rem;flex-wrap:wrap}
 
 .brand .vendor{display:block;font:normal 12px/1.45 'Segoe UI',sans-serif;letter-spacing:0}
+#launch-mode{margin-top:1rem;padding:.65rem 1rem;background:#e1f3f1;color:#125856;border-radius:.6rem;font-size:.95rem}
+body[data-launch-mode="FirstRun"] #launch-mode{background:#fff3ce;color:#693f00}
 #pilot{background:#fff3ce;color:#693f00;padding:12px 16px;border-radius:10px;margin:12px 0}
 .pilot #master,.pilot #edit{display:none!important}
 
@@ -94,3 +96,40 @@ body:not([data-busy]) button:disabled{cursor:default}
 #source-input{flex:1 1 16rem;min-width:0}
 body:has(#drop[hidden]) :is(#choices,#source-panel){display:none}
 @media(max-width:740px){#choices{grid-template-columns:1fr}#choices .upload{padding:1rem}#choices svg{height:40px}#choices .upload strong{font-size:1.15rem}}
+
+#welcome{text-align:center;padding:1.75rem}
+#welcome .upload{padding:1.2rem;display:grid;gap:.55rem;background:#f6fbfb}
+#welcome p,#settings small{color:var(--muted)}
+#settings .company-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.8rem}
+#settings .company-grid>:first-child{grid-column:1/-1}
+#settings .company-grid input,#settings .company-grid label{min-width:0}
+#settings #tax-label{margin:0;color:var(--muted)}
+#settings #tax-label:empty{display:none}
+#settings #master-form{gap:.7rem}
+#settings #master-form small{line-height:1.45}
+#settings #confirmation input{padding:0}
+@media(max-width:650px){#settings .company-grid{grid-template-columns:1fr}}
+#settings #confirmation{display:flex;align-items:center;gap:.6rem;font-weight:500}
+#settings input:is([type=radio],[type=checkbox]){width:1.2rem;height:1.2rem;flex:none;accent-color:var(--accent)}
+#settings h3{margin:0}
+#sample-note{padding:.8rem;background:#e4f4f1;border-radius:.55rem;color:#145356}
+#account-table{border-collapse:collapse;width:100%;table-layout:fixed;font-size:.92rem}
+#account-table th{text-align:left;color:var(--muted);font-size:.84rem}
+#account-table :is(td,th){padding:.55rem .25rem;border-bottom:1px solid var(--line)}
+#account-table :is(td,th):first-child{width:5rem;text-align:center}
+#account-table th:nth-child(2){width:21%}
+#account-table th:nth-child(4){width:18%}
+#account-table th:last-child{width:6rem}
+#account-table td:last-child{text-align:right}
+#account-table input{min-width:0;width:100%;padding:.55rem;font-size:.9rem;font-weight:500}
+#account-table tr:has(:checked){background:#f1faf9}
+#account-table tbody:has(tr:only-child) button{display:none}
+#master-status:empty{display:none}
+@media(max-width:850px){
+  #account-table,#account-table :is(tbody,tr){display:block}
+  #account-table thead{display:none}
+  #account-table tr{border:1px solid var(--line);border-radius:.6rem;padding:.65rem;margin-bottom:.6rem}
+  #account-table tr td,#account-table tr td:first-child{display:flex;align-items:center;width:auto;border:none;gap:.6rem}
+  #account-table td[data-title]::before{content:attr(data-title);flex:0 0 6rem;color:var(--muted)}
+  #account-table td:last-child{justify-content:flex-end}
+}

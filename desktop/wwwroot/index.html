@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="icon" href="/InvoiceBridge.ico">
-<title>InvoiceBridge · Haßfa</title>
+<title>InvoiceBridge</title>
 <link rel="stylesheet" href="/site.css">
 <link rel="stylesheet" href="/local.css">
 <script defer src="/uploads.js"></script>
@@ -16,26 +16,37 @@
 <body>
 <header class="masthead"><div class="shell brand">
   <img src="/InvoiceBridge.png" width="42" height="42" alt="">
-  <span>InvoiceBridge<span class="vendor">von KIG Software Solutions</span></span><span class="version">1.1.3</span><span class="local">● &nbsp; Lokal auf diesem PC</span>
+  <span>InvoiceBridge<span class="vendor">von KIG Software Solutions</span></span><span class="version">1.2.0</span><span class="local">● &nbsp; Lokal auf diesem PC</span>
   <div class="session"><button id="preferences">Einstellungen</button><button id="exit">Beenden</button></div>
 </div></header>
 <main class="shell">
+<div id="launch-mode" hidden></div>
 <div id="pilot" role="alert" hidden></div>
-<div class="row heading"><div><small>HASSFA &nbsp; / &nbsp; ZUGFeRD</small><h1 id="title">Rechnung umwandeln</h1></div>
+<div class="row heading"><div><small><span id="format-name">Rechnungsprofil</span> &nbsp; / &nbsp; ZUGFeRD</small><h1 id="title">Rechnung umwandeln</h1></div>
 <button class="secondary" id="another" hidden>Neuer Vorgang</button></div>
-<div id="welcome" class="panel row" hidden><div><h2>Haßfa einrichten</h2>Lege vor dem ersten Export einmalig Firma und Bankverbindung fest.</div><button id="setup" class="primary">Stammdaten einrichten</button></div>
+<section id="welcome" class="panel" hidden>
+  <h2>Willkommen bei InvoiceBridge</h2>
+  <p>Richte deine Firma mit einer eigenen Ausgangsrechnung ein. Die Daten bleiben auf diesem PC.</p>
+  <label class="upload" for="sample-file"><strong>Musterrechnung hier ablegen</strong>
+    <small>Eine einseitige Original-PDF · KIG oder BEOSYS</small>
+    <span class="primary">PDF auswählen</span>
+    <input id="sample-file" type="file" accept=".pdf,application/pdf" aria-label="Musterrechnung auswählen">
+  </label>
+  <div id="sample-file-message" class="status" role="status"></div>
+  <button id="setup" class="link">Firmendaten manuell eingeben</button>
+</section>
 <div id="choices">
 <label class="upload" for="convert-file" id="drop">
   <svg width="66" height="66" viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M37 5H15a4 4 0 0 0-4 4v45a4 4 0 0 0 4 4h30a4 4 0 0 0 4-4V17L37 5Z" fill="white"/><path d="M36 5v13h13M30 46V27m-8 8 8-8 8 8"/></svg>
   <strong>PDFs direkt umwandeln</strong>
-  <small>Eine Rechnung oder bis zu 50 PDFs hier ablegen</small>
+  <small>Bis zu 50 PDFs · <span id="pdf-format">Originalrechnungen</span></small>
   <span class="primary">PDFs auswählen</span>
   <input id="convert-file" type="file" multiple accept=".pdf,application/pdf" aria-label="PDFs auswählen">
 </label>
 <label class="upload" id="csv-drop" for="csv-file">
   <svg width="66" height="66" viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><rect x="7" y="10" width="46" height="40" rx="4"/><path d="M7 22h46M7 34h22M21 22v28M35 22v6"/><circle cx="45" cy="43" r="13" fill="white"/><path d="m55 53 6 6m-22-16 4 4 8-9"/></svg>
   <strong>PDFs per CSV finden</strong>
-  <small>CSV aus der Warenwirtschaft hier ablegen</small>
+  <small><span id="csv-format">CSV aus der Warenwirtschaft</span></small>
   <span class="primary">CSV auswählen</span>
   <input id="csv-file" type="file" accept=".csv,text/csv" aria-label="CSV auswählen">
 </label>
@@ -46,7 +57,7 @@
   <form hidden id="source-form">
     <label for="source-input">Wo liegen die Originale?</label>
     <div class="row"><input id="source-input" required placeholder="Ordnerpfad aus dem Explorer einfügen"><button class="secondary" type="button" id="browse-source">Durchsuchen …</button></div>
-    <small>Lokal oder im Netzwerk, z. B. \\Server\Rechnungen. Leserechte genügen. Unterordner werden durchsucht. Die Auswahl bleibt gespeichert.</small>
+    <small>Lokal oder im Netzwerk, z. B. \\Server\Rechnungen. Leserechte genügen. Unterordner werden durchsucht. <span id="source-persistence">Die Auswahl bleibt gespeichert.</span></small>
     <div class="row"><button id="source-submit" class="primary">Ordner speichern</button><button type="button" id="source-cancel" class="link">Abbrechen</button></div>
   </form>
 </section>
@@ -113,22 +124,32 @@
   <div class="row"><h2 id="setting-title">Einstellungen</h2><button class="link" id="dismiss">Schließen</button></div>
   <div id="diagnosis"></div>
   <p id="setting-status" class="status" role="status"></p>
+  <p id="sample-note" hidden></p>
   <form id="standard">
     <label for="standard-path">Ausgabeordner (lokal oder im Netzwerk)</label>
     <input id="standard-path" placeholder="C:\Ausgabe oder \\Server\Freigabe" autocomplete="off" required>
     <div class="row"><button class="secondary">Ordner speichern</button><button type="button" class="link" id="default-path">Vorgabe einsetzen</button></div>
   </form>
   <details id="master">
-    <summary>Haßfa-Stammdaten bearbeiten</summary>
+    <summary>Firmendaten bearbeiten</summary>
     <form id="master-form" autocomplete="off">
       <p id="tax-label"></p>
-      <label id="tax-entry" hidden>Steuernummer laut Rechnung<input id="m-tax" autocomplete="off"></label>
-      <label>Firma und Kontoinhaber<input id="m-name" required></label>
-      <label>Straße und Hausnummer<input id="m-street" required></label>
-      <div class="address"><label>PLZ<input id="m-zip" pattern="[0-9]{5}" required></label><label>Ort<input id="m-city" required></label></div>
-      <label>IBAN<input id="m-iban" required spellcheck="false"></label>
-      <label>BIC<input id="m-bic" required spellcheck="false"></label>
-      <button class="primary">Stammdaten speichern</button>
+      <div class="company-grid">
+        <label>Firma und Kontoinhaber<input id="m-name" required></label>
+        <label>Straße und Hausnummer<input id="m-street" required></label>
+        <div class="address"><label>PLZ<input id="m-zip" pattern="[0-9]{5}" required></label><label>Ort<input id="m-city" required></label></div>
+        <label id="tax-entry" hidden>Steuernummer laut Rechnung<input id="m-tax" autocomplete="off"></label>
+        <label>USt-IdNr. (optional)<input id="m-vatId" placeholder="DE…" spellcheck="false"></label>
+      </div>
+      <div class="row"><h3>Bankverbindungen</h3><button type="button" class="link" id="add-account">+ Konto hinzufügen</button></div>
+      <small>Für alle Konten gilt der Firmenname als Kontoinhaber. KIG prüft das gedruckte Konto. BEOSYS nutzt das Standardkonto.</small>
+      <table id="account-table" aria-label="Bankverbindungen">
+        <thead><tr><th>Standard</th><th>Bezeichnung</th><th>IBAN</th><th>BIC</th><th></th></tr></thead>
+        <tbody id="accounts"></tbody>
+      </table>
+      <label id="confirmation"><input type="checkbox" id="confirmed">Ich habe die Firmendaten und Konten geprüft und gebe sie für den Export frei.</label>
+      <div id="master-status" class="status" role="status"></div>
+      <button class="primary" id="save-master">Stammdaten speichern</button>
     </form>
   </details>
   <details id="activity"><summary>Letzte Exporte dieser Sitzung</summary><ol id="events"></ol></details>

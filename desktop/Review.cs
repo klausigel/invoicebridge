@@ -4,12 +4,13 @@ using Microsoft.AspNetCore.Http;
 using Kig.InvoiceBridge;
 using Bridge = Kig.InvoiceBridge.Program;
 
-record ProfileInput(Guid Id, string Name, string Street, string Zip, string City, string Iban, string? Bic, string? TaxId = null);
+record ProfileInput(Guid Id, string Name, string Street, string Zip, string City, string Iban, string? Bic, string? TaxId = null, BankEntry[]? Accounts = null, string? VatId = null, bool Confirmed = false);
 record Selection(Guid Id);
 record Destination(Guid Id, string Path);
 
 sealed partial class Review
 {
+    internal IInvoiceProfile Format => DesktopEdition.Format;
     readonly Dictionary<Guid, Invoice> documents = new();
     readonly Dictionary<string, Guid> numbers = new();
     readonly HashSet<string> conflicts = new();
@@ -25,17 +26,7 @@ sealed partial class Review
     Seller? seller;
     string? verifiedTaxId;
     static readonly string DefaultOutput = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
-#if HASSFA_ACCEPTANCE
-        "InvoiceBridge-Hassfa-Abnahme",
-#elif HASSFA_INTERNAL
-        "InvoiceBridge-Hassfa-INTERN-TEST",
-#elif HASSFA
-        "InvoiceBridge-Hassfa",
-#elif PILOT_TEST
-        "InvoiceBridge-TEST",
-#else
-        "InvoiceBridge",
-#endif
+        DesktopEdition.OutputFolder,
         "Ausgabe");
     internal string Output = DefaultOutput;
 
@@ -45,7 +36,7 @@ sealed partial class Review
         Bridge.ToolFailure f => "Die Prüfung ist bei „" + f.Stage + "“ fehlgeschlagen.",
         UnauthorizedAccessException => "Kein Schreibzugriff. Bitte einen anderen Zielordner wählen.",
         IOException => "Datei oder Ordner nicht verfügbar. Bitte den Zielordner prüfen.",
-        _ => "Dieses PDF lässt sich nicht verarbeiten. Bitte eine einseitige Haßfa-Originalrechnung wählen."
+        _ => "Dieses PDF lässt sich nicht verarbeiten. Bitte eine einseitige Originalrechnung wählen."
     };
 
     internal async Task<IResult> Read(HttpRequest request, bool append = false, CsvMatch? match = null)
@@ -76,80 +67,134 @@ sealed partial class Review
                     await File.WriteAllBytesAsync(pdf, originalBytes, token);
                 }
                 else await using (var stream = File.Create(pdf)) await request.Body.CopyToAsync(stream, request.HttpContext.RequestAborted);
-                Invoice s;
-                try { s = Invoice.Read(pdf); }
+                var seen = new HashSet<string>();
+                string[] inputs;
+                try { inputs = DesktopEdition.Inputs(pdf, match != null, 50 - documents.Count); }
                 catch (InvalidDataException) { throw; }
-                catch { throw new InvalidDataException("Diese Datei ist keine lesbare Haßfa-Originalrechnung."); }
-                match?.Invoice.Verify(s);
-                await Bridge.Render(Pipeline.Tools(), pdf, ppm, "Vorschau", request.HttpContext.RequestAborted);
-                var raster = RgbRaster.Open(ppm);
-#if HASSFA
-                HassfaPackage.VerifyHeader(raster);
-#endif
-                var original = match != null ? Path.GetFileName(match.Path) : Uri.UnescapeDataString(request.Headers["X-Original-Name"].ToString());
-                var stem = Path.GetFileNameWithoutExtension(original);
-                if (string.IsNullOrWhiteSpace(stem) || original.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0 ||
-                    !original.EndsWith(".pdf", StringComparison.OrdinalIgnoreCase) || original.Length > 253)
-                    throw new InvalidDataException("Ungültiger oder zu langer PDF-Dateiname. Bitte die Datei umbenennen.");
-                s.OutputName = stem + "-E" + Path.GetExtension(original);
-                var preview = raster.ToPng();
-                var preset = TestMode ? null : LocalProfile.Read(s.TaxId, SettingsPath);
-                if (RequirePreset && preset == null) throw new InvalidDataException("Kein lokales Profil vorhanden.");
-                if (documents.Count > 0)
+                catch { throw new InvalidDataException("Diese Datei ist keine lesbare Originalrechnung."); }
+                if (inputs.Length == 1)
+                    return Results.Json(await ReadPage(request, match, pdf, ppm, pdf, null, seen));
+
+                // Register the collection atomically. No partial selection if a later page fails.
+                var previous = documents.Keys.ToHashSet();
+                var priorConflicts = conflicts.ToArray();
+                var priorState = (seller, verifiedTaxId, configured);
+                var pages = new List<object>();
+                try
                 {
-                    if (documents.Values.First().TaxId != s.TaxId)
-                        throw new InvalidDataException("Abweichende Steuernummer. Bitte separat verarbeiten.");
-                    if (configured != (preset != null) || (configured && seller != preset))
-                        throw new InvalidDataException("Stammdaten geändert. Bitte Stapel neu laden.");
+                    for (int i = 0; i < inputs.Length; ++i)
+                        pages.Add(await ReadPage(request, match, inputs[i], ppm, pdf, i+1, seen));
+                    return Results.Json(new { pages });
                 }
-                if (numbers.TryGetValue(s.Number, out var first))
+                catch
                 {
-                    if (!documents[first].Source.AsSpan().SequenceEqual(s.Source)) conflicts.Add(s.Number);
-                    return Results.Json(new { duplicate = first, conflict = conflicts.Contains(s.Number), s.Number });
+                    foreach (var id in documents.Keys.Except(previous).ToArray())
+                    {
+                        numbers.Remove(documents[id].Number);
+                        documents.Remove(id);
+                    }
+                    conflicts.Clear();
+                    conflicts.UnionWith(priorConflicts);
+                    (seller, verifiedTaxId, configured) = priorState;
+                    throw;
                 }
-                if (documents.Values.Any(x => StringComparer.OrdinalIgnoreCase.Equals(x.OutputName, s.OutputName)))
-                    throw new InvalidDataException("Gleicher Dateiname im Stapel. Bitte die Datei umbenennen.");
-                if (preset != null || configured)
-                {
-                    seller = preset;
-                    verifiedTaxId = preset == null ? null : s.TaxId;
-                }
-                configured = preset != null;
-                var id = Guid.NewGuid();
-                documents.Add(id, s);
-                numbers.Add(s.Number, id);
-                return Results.Json(new
-                {
-                    id,
-                    preview,
-                    s.Number,
-                    s.Buyer,
-                    s.Street,
-                    s.Zip,
-                    s.City,
-                    s.TaxId,
-                    s.Supplier,
-                    s.Order,
-                    s.Reference,
-                    s.OtherReferences,
-                    s.Terms,
-                    date = s.Date.ToString("d"),
-                    ordered = s.Ordered.ToString("d"),
-                    delivery = s.DeliveryDates, original,
-                    s.Items,
-                    s.Net,
-                    s.Gross,
-                    s.Tax,
-                    s.Freight,
-                    profile = verifiedTaxId == s.TaxId ? seller?.Name : null,
-                    preset = preset == null ? null : new { preset.Street, preset.Zip, preset.City, preset.Account.Iban, preset.Account.Bic },
-                    folderError,
-                    folder = Output
-                });
             }
             finally { temp.Delete(true); }
         }
         throw new InvalidDataException("Bitte eine PDF bis 1 MiB wählen.");
+    }
+
+    async Task<object> ReadPage(HttpRequest request, CsvMatch? match, string pdf, string ppm,
+        string source, int? page, HashSet<string> seen)
+    {
+        Invoice s;
+        IPdfProfile format;
+        LocalProfile? company;
+        try
+        {
+            format = DesktopEdition.SelectPdf(pdf, match != null);
+            company = TestMode ? null : LocalProfile.Load(SettingsPath);
+            s = format.ReadPdf(pdf, company);
+        }
+        catch (InvalidDataException) { throw; }
+        catch { throw new InvalidDataException("Diese Datei ist keine lesbare Originalrechnung."); }
+        match?.Invoice.Verify(s);
+        await Bridge.Render(Pipeline.Tools(), pdf, ppm, "Vorschau", request.HttpContext.RequestAborted);
+        if (page != null)
+        {
+            if (s.PrintedAccount == null || !seen.Add(s.Number))
+                throw new InvalidDataException("Sammel-PDF enthält keine eindeutigen KIG-Einzelrechnungen.");
+            var check = Path.Combine(Path.GetDirectoryName(pdf)!, "check.ppm");
+            await Bridge.Render(Pipeline.Tools(), source, check, "Originalseite", request.HttpContext.RequestAborted, page);
+            if (Bridge.Hash(check) != Bridge.Hash(ppm))
+                throw new InvalidDataException("Seitenbild nach dem Trennen verändert. Bitte getrennte Originale wählen.");
+        }
+        var raster = RgbRaster.Open(ppm);
+        format.VerifyHeader(raster);
+        var original = match != null ? Path.GetFileName(match.Path) : Uri.UnescapeDataString(request.Headers["X-Original-Name"].ToString());
+        var stem = Path.GetFileNameWithoutExtension(original);
+        if (string.IsNullOrWhiteSpace(stem) || original.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0 ||
+            !original.EndsWith(".pdf", StringComparison.OrdinalIgnoreCase) || original.Length > 253)
+            throw new InvalidDataException("Ungültiger oder zu langer PDF-Dateiname. Bitte die Datei umbenennen.");
+        if (page != null) stem = s.Number;
+        s.OutputName = stem + "-E" + Path.GetExtension(original);
+        var preview = raster.ToPng();
+        var preset = company?.Validate(s.TaxId);
+        if (preset != null) s.VerifySeller(preset);
+        if (RequirePreset && preset == null) throw new InvalidDataException("Kein lokales Profil vorhanden.");
+        if (documents.Count > 0)
+        {
+            if (documents.Values.First().TaxId != s.TaxId)
+                throw new InvalidDataException("Abweichende Steuernummer. Bitte separat verarbeiten.");
+            if (configured != (preset != null) || (configured && seller != preset))
+                throw new InvalidDataException("Stammdaten geändert. Bitte Stapel neu laden.");
+        }
+        if (numbers.TryGetValue(s.Number, out var first))
+        {
+            if (!documents[first].Source.AsSpan().SequenceEqual(s.Source)) conflicts.Add(s.Number);
+            return new { duplicate = first, conflict = conflicts.Contains(s.Number), s.Number };
+        }
+        if (documents.Values.Any(x => StringComparer.OrdinalIgnoreCase.Equals(x.OutputName, s.OutputName)))
+            throw new InvalidDataException("Gleicher Dateiname im Stapel. Bitte die Datei umbenennen.");
+        if (preset != null || configured)
+        {
+            seller = preset;
+            verifiedTaxId = preset == null ? null : s.TaxId;
+        }
+        configured = preset != null;
+        var id = Guid.NewGuid();
+        documents.Add(id, s);
+        numbers.Add(s.Number, id);
+        return new
+        {
+            id, page,
+            format = format.DisplayName,
+            payment = s.PrintedAccount is { } bank ? new { bank.Iban, bank.Bic } : null,
+            preview,
+            s.Number,
+            s.Buyer,
+            s.Street,
+            s.Zip,
+            s.City,
+            s.TaxId,
+            s.Supplier,
+            s.Order,
+            s.Reference,
+            s.OtherReferences,
+            s.Terms,
+            date = s.Date.ToString("d"),
+            ordered = s.Order == "" ? "" : s.Ordered.ToString("d"),
+            delivery = s.DeliveryDates, original,
+            s.Items,
+            s.Net,
+            s.Gross,
+            s.Tax, s.TaxPercent,
+            s.Freight,
+            profile = verifiedTaxId == s.TaxId ? seller?.Name : null,
+            preset = preset == null ? null : new { preset.Street, preset.Zip, preset.City, preset.Account.Iban, preset.Account.Bic },
+            folderError,
+            folder = Output
+        };
     }
 
     Invoice Selected(Guid key) => documents.TryGetValue(key, out var doc) ? doc : throw new InvalidDataException("Bitte Rechnung erneut auswählen.");
@@ -161,6 +206,9 @@ sealed partial class Review
         {
             var profile = new LocalProfile(data.Name.Trim(), data.Street.Trim(), data.Zip.Trim(), data.City.Trim(),
                 s.TaxId, Regex.Replace(data.Iban, @"\s", "").ToUpperInvariant(), data.Bic?.Trim().ToUpperInvariant() ?? "");
+            profile = profile with { Iban = null, Bic = null, VatId = seller!.VatId,
+                Accounts = seller.Book!.Entries.Select(e => e.IsDefault ? e with { Iban = profile.Iban!, Bic = profile.Bic! } : e).ToArray() };
+            VerifyCompanyChange(profile);
             seller = profile.Update(SettingsPath, seller!);
             return Results.Json(new { seller.Name, preset = new { seller.Street, seller.City, seller.Zip, seller.Account.Iban, seller.Account.Bic } });
         }

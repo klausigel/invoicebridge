@@ -28,7 +28,7 @@ function update(){
   if(batch)updateBatch();
   if(!invoice)return;
   by('company').textContent=invoice.profile||'Stammdaten einmalig einrichten';
-  by('edit').hidden=!invoice.profile||!by('profile').hidden;
+  by('edit').hidden=!!invoice.payment||!invoice.profile||!by('profile').hidden;
   by('path').textContent=invoice.folder||'Noch kein Ordner gewählt';
   by('folder').hidden=!by('destination').hidden;
   if(batch)return;
@@ -51,37 +51,40 @@ function list(id,pairs){
   by(id).replaceChildren(...pairs.flatMap(([k,v])=>[node('dt',k),node('dd',v)]));
 }
 function profileView(s){
-  by('stored').hidden=!s.preset;
   by('stored').open=false;
-  const p=s.preset;
+  const p=s.payment?{...s.preset,...s.payment}:s.preset;
+  by('stored').hidden=!!(batch&&s.payment)||!p;
   list('bank',p?[['Anschrift',p.street+', '+p.zip+' '+p.city],['Steuernummer',s.taxId],['IBAN',p.iban],['BIC',p.bic]]:[]);
   by('profile').hidden=!!s.profile;
   if(!s.profile)by('profile').reset();
   by('bic-field').hidden=!p;
   by('profile').elements.bic.required=!!p;
   by('profile-cancel').hidden=!s.profile;
-  by('profile-hint').textContent=p?'Änderungen gelten für diese und künftige Rechnungen. Die Steuernummer bleibt an das Profil gebunden.':'Die Angaben gelten für diese Sitzung.';
+  by('profile-hint').textContent=p&&document.body.dataset.launchMode!=='FirstRun'?'Änderungen gelten für diese und künftige Rechnungen. Die Steuernummer bleibt an das Profil gebunden.':'Die Angaben gelten für diese Sitzung.';
   by('profile-submit').textContent=p?'Stammdaten speichern':'Für Sitzung übernehmen';
 }
 function renderDetails(s){
   by('preview').src='data:image/png;base64,'+s.preview;
   by('buyer').textContent=[s.buyer,s.street,s.zip+' '+s.city].join('\n');
-  list('facts',[['Rechnungsdatum',s.date],['Leistungsdatum',s.delivery],['Bestellung',s.order+' vom '+s.ordered]]);
-  by('refs').textContent=[s.reference,s.supplier?'Lieferanten-Nr. '+s.supplier:'Verkäuferkennung: geprüfte Steuernummer','Steuernummer '+s.taxId,...s.otherReferences].filter(Boolean).join('\n');
+  list('facts',[['Rechnungsprofil',s.format],['Rechnungsdatum',s.date],
+    ...(s.payment?[['Konto laut Rechnung',s.payment.iban+' · '+s.payment.bic]]:[]),
+    ...(s.delivery?[['Leistungsdatum',s.delivery]]:[]),
+    ...(s.order?[['Bestellung',s.order+' vom '+s.ordered]]:[['Referenz',s.reference.replace(/^Referenz: /,'')]])]);
+  by('refs').textContent=[s.order?s.reference:'',s.supplier?'Lieferanten-Nr. '+s.supplier:s.order?'Verkäuferkennung: geprüfte Steuernummer':'','Steuernummer '+s.taxId,...s.otherReferences].filter(Boolean).join('\n');
   by('items').replaceChildren(...s.items.map(i=>{
     const row=node('div','');row.className='item';
     const heading=node('div','');heading.className='row';
-    heading.append(node('b',i.article),node('span',money(i.amount)));
-    row.append(heading,node('small',i.quantity+' '+i.unit+' × '+money(i.price)+(i.unit==='Stck'?'':' · als eine Abrechnungseinheit')));
+    heading.append(node('b',i.article||i.details[0]),node('span',money(i.amount)));
+    row.append(heading,node('small',i.quantity+' '+i.unit+' × '+money(i.price)+(i.billingUnit?' · als eine Abrechnungseinheit':'')));
     if(i.positionNote)row.prepend(node('strong',i.positionNote));
     if(i.dispatchText)row.append(node('small',i.dispatchText));
     if(i.details.length>2){
       const details=node('details','');details.append(node('summary',i.details[0]),node('p',i.details.slice(1).join('\n')));row.append(details);
-    }else row.append(node('div',i.details.join(' · ')));
+    }else row.append(node('div',i.details.slice(i.article?0:1).join(' · ')));
     return row;
   }));
   list('totals',[...(s.freight?[['Positionen',money(s.net-s.freight)],['Porto und Verpackung',money(s.freight)]]:[]),
-    ['Netto',money(s.net)],['19 % USt',money(s.tax)],['Gesamt',money(s.gross)]]);
+    ['Netto',money(s.net)],[s.taxPercent+' % USt',money(s.tax)],['Gesamt',money(s.gross)]]);
   by('terms').textContent=s.terms;
 }
 function show(s){
@@ -113,7 +116,9 @@ enableUploads(['convert-file'],input=>{
   by('review').hidden=true;
   status('convert-file-message');
   run('Rechnung wird ausgelesen …',async()=>{
-    invoice=await request('read',file);
+    const result=await request('read',file);
+    if(result.pages){showCollection(file,result.pages);return;}
+    invoice=result;
     show(invoice);
   });
 });

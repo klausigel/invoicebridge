@@ -4,14 +4,16 @@ import hashlib,os,subprocess,tempfile,shutil,zipfile
 from pathlib import Path
 root=Path(__file__).resolve().parents[1]
 private=Path(os.environ['LOCALAPPDATA'])/'KIG/InvoiceBridge-Paketbau'
-msi=private/'build/Hassfa113/InvoiceBridge-Hassfa-1.1.3-win-x64.msi'
-dest=private/'Setup113'
+msi=private/'build/Hassfa120/InvoiceBridge-Hassfa-1.2.0-win-x64.msi'
+dest=private/'Setup120'
 source=root/'desktop/Setup.cs'
 def digest(path):
     with path.open('rb') as f:return hashlib.file_digest(f,'sha256').hexdigest().upper()
 if __name__=='__main__':
     if private.resolve()!=private or private.resolve().is_relative_to(root):raise ValueError('Unsafe output directory')
     code=source.read_text(encoding='utf-8-sig')
+    if not msi.is_file() or 'const long MsiSize = 0;' in code:
+        raise ValueError('No reviewed customer MSI bound to this release')
     if 'MsiHash = "'+digest(msi)+'"' not in code or 'MsiSize = '+str(msi.stat().st_size)+';' not in code:
         raise ValueError('MSI does not match the reviewed release')
     with tempfile.TemporaryDirectory(dir=private) as td:

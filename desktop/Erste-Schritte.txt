@@ -1,7 +1,8 @@
-InvoiceBridge 1.1.3  |  Haßfa  |  Windows x64
+InvoiceBridge 1.2.0  |  KIG Software Solutions  |  Windows x64
 
 CSV AUS DER WARENWIRTSCHAFT
 
+Unterstützt wird der BEOSYS-Export mit zehn Spalten und A-, B- und C-Zeilen.
 Unter „PDFs per CSV finden“ eine CSV auswählen oder ablegen. Einmalig
 den Ordner mit den Originalen festlegen. Auch \\Server\Rechnungen oder
 ein Netzlaufwerk sind möglich. Leserechte genügen. Unterordner werden
@@ -17,27 +18,42 @@ werden gespeichert. Für den direkten PDF-Import ist keine CSV nötig.
 
 INSTALLATION
 
-1. InvoiceBridge-1.1.3-win-x64.msi im eigenen Windows-Konto öffnen.
+1. InvoiceBridge-1.2.0-win-x64.msi im eigenen Windows-Konto öffnen.
 2. Nach der Installation im Startmenü „InvoiceBridge“ aufrufen.
 3. Der Standardbrowser öffnet eine lokale Seite. Edge oder Chrome verwenden.
    Java, .NET und die Prüfwerkzeuge sind enthalten. Internet ist nicht nötig.
 
 EINMALIG EINRICHTEN
 
-Auf „Stammdaten einrichten“ klicken. Steuernummer mit Schrägstrichen,
-vollständigen Firmennamen, Anschrift, IBAN und BIC mit den bestätigten
-Firmendaten abgleichen und speichern. Die Firma muss Kontoinhaber sein.
-Bei Abweichungen bitte nicht exportieren. Bereits gespeicherte Einstellungen
-bleiben bei der Installation erhalten.
+Eine einseitige eigene Ausgangsrechnung auf „Musterrechnung hier ablegen“
+ziehen oder „Firmendaten manuell eingeben“ wählen. Bei KIG erscheinen die
+Ausstellerdaten und das gedruckte Konto als Vorschlag. Bei BEOSYS wird die
+Steuernummer übernommen. Angaben aus dem grafischen Briefkopf und Bankblock
+bitte aus bestätigten Unterlagen ergänzen. Die Firma muss Kontoinhaber sein.
 
-Unter „Einstellungen“ kann ein vorhandener lokaler Ordner dauerhaft als
+Daten und Ausgabeordner prüfen, Freigabe ankreuzen und „Bestätigen und
+einrichten“ wählen. Zum Export die Rechnung anschließend erneut auswählen.
+Die Einrichtung erzeugt keine Rechnung.
+
+Unter „Einstellungen“ kann ein lokaler Ordner oder ein Netzwerkordner dauerhaft als
 Ziel festgelegt werden. Die Vorgabe ist der Ordner InvoiceBridge\Ausgabe
 im persönlichen Windows-Benutzerordner.
 
 RECHNUNGEN UMWANDELN
 
-Eine PDF oder bis zu 50 PDFs gemeinsam ablegen. Die Anwendung unterstützt
-die einseitige Haßfa-Standardrechnung mit 19 % Umsatzsteuer bis 1 MiB je Datei.
+Eine PDF oder bis zu 50 PDFs gemeinsam ablegen. InvoiceBridge erkennt
+das BEOSYS-Layout 01 und die KIG-Vorlage mit einer bepreisten Position
+automatisch (19 % Umsatzsteuer, bis 1 MiB je Datei).
+Enthält eine KIG-PDF mehrere Rechnungen, muss jede Seite eine vollständige
+Rechnung mit eigener Nummer sein. Jede Seite wird einzeln angezeigt und
+unter der Rechnungsnummer mit dem Zusatz -E gespeichert. Insgesamt sind
+bis zu 50 Rechnungen möglich. Mehrseitige Einzelrechnungen sind gesperrt.
+Unter Einstellungen → Firmendaten bearbeiten lassen sich Konten hinzufügen,
+frei benennen und entfernen. Genau ein Standardkonto wählen und speichern.
+BEOSYS nutzt das Standardkonto. Für KIG müssen gedruckte IBAN, BIC und
+Kontoinhaber zu einem hinterlegten Konto passen.
+Das erkannte Profil steht in der Vorschau. Die gespeicherten Firmendaten
+bleiben unverändert. Für KIG müssen sie vor dem Einlesen hinterlegt sein.
 Im Stapel öffnet die Rechnungsnummer die Vorschau. Original und Daten vor
 dem Speichern vergleichen. Nicht passende Belege abwählen.
 

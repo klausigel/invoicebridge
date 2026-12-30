@@ -7,16 +7,36 @@ using UglyToad.PdfPig.Core;
 
 namespace Kig.InvoiceBridge;
 
-// Only the reviewed one-line KIG commission invoice. The Dutch account and
-// seller name must both match the authenticated local profile.
+// HTTP retains the original commission template. Desktop allows one priced item with continuations.
 internal static class KigInvoice
 {
     static readonly CultureInfo German = CultureInfo.GetCultureInfo("de-DE");
     const string Money = @"(?:[0-9]{1,9}|[0-9]{1,3}(?:\.[0-9]{3}){1,2}),[0-9]{2}";
-    const string Bank = @"^Kontoinhaber:\s*(?<holder>.+?)\s*·\s*IBAN:\s*(?<iban>NL[0-9]{2}[ A-Z0-9]+?)\s*·\s*BIC:\s*(?<bic>[A-Z]{4}NL[A-Z0-9]{2}(?:[A-Z0-9]{3})?)$";
+    const string Bank = @"^Kontoinhaber:\s*(?<holder>.+?)\s*·\s*IBAN:\s*(?<iban>(?:NL|DE)[0-9]{2}[ A-Z0-9]+?)\s*·\s*BIC:\s*(?<bic>[A-Z]{4}(?:NL|DE)[A-Z0-9]{2}(?:[A-Z0-9]{3})?)$";
     const string Immediate = "Der Rechnungsbetrag ist sofort fällig. Bitte überweisen Sie den Betrag auf folgendes Konto:";
 
-    internal static Program.Snapshot? Read(string file, PaymentDetails payment, bool authorized)
+    internal static bool Matches(Page page) => Matches(page, page.GetWords().ToArray(), true);
+
+    static bool Matches(Page page, Word[] words, bool desktop)
+    {
+        bool Label(string pattern, double top, double bottom) => Lines(words.Where(w =>
+            w.BoundingBox.Left >= 50 && w.BoundingBox.Right <= 560 &&
+            page.Height - w.BoundingBox.Top >= top && page.Height - w.BoundingBox.Bottom <= bottom))
+            .Any(line => Regex.IsMatch(line, pattern, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant));
+        return Label(@"^Rechnungsnr\s*\.", 305, 330) &&
+            Label(@"^Anzahl\s+Artikel", 373, 403) && Label(@"^Nettobetrag\s+in\s+EUR", 442, desktop ? 670 : 465);
+    }
+
+    internal static Program.Snapshot? Read(string file, PaymentDetails payment, bool authorized,
+        bool desktop = false, IReadOnlyList<PaymentDetails>? accounts = null) =>
+        ReadCore(file, payment, authorized, desktop, accounts, false);
+
+    // Draft only. Never used by the conversion path.
+    internal static Program.Snapshot? ReadSample(string file) =>
+        ReadCore(file, null, true, true, null, true);
+
+    static Program.Snapshot? ReadCore(string file, PaymentDetails? payment, bool authorized,
+        bool desktop, IReadOnlyList<PaymentDetails>? accounts, bool sample)
     {
         PdfDocument pdf;
         try { pdf = PdfDocument.Open(file); }
@@ -29,12 +49,7 @@ internal static class KigInvoice
             string[] Rows(double l, double t, double r, double b) => Lines(words.Where(w =>
                 w.BoundingBox.Left >= l && w.BoundingBox.Right <= r &&
                 page.Height - w.BoundingBox.Top >= t && page.Height - w.BoundingBox.Bottom <= b));
-            bool Label(string pattern, double top, double bottom) =>
-                Rows(50, top, 560, bottom).Any(line => Regex.IsMatch(line, pattern, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant));
-
-            if (!Label(@"^Rechnungsnr\s*\.", 305, 330) ||
-                !Label(@"^Anzahl\s+Artikel", 373, 403) || !Label(@"^Nettobetrag\s+in\s+EUR", 442, 465))
-                return null;
+            if (!Matches(page, words, desktop)) return null;
             if (!authorized) throw new BridgeException(14, "Diese Rechnungsvorlage ist dem angemeldeten Mandanten nicht zugeordnet.");
             if (pdf.NumberOfPages != 1)
                 throw Bad("Die KIG-Datei enthält mehrere Seiten. Bitte eine einzelne Rechnung hochladen.");
@@ -68,7 +83,9 @@ internal static class KigInvoice
                 throw Bad("Das Rechnungsdatum ist nicht eindeutig.");
             var printedReference = Match(@"^Referenz\s*:\s*(.{1,200})$", One(55,325,565,362,"Referenz"),"Referenz").Groups[1].Value;
             var sender = One(55,139,566,165,"Absender").Split('·', StringSplitOptions.TrimEntries);
-            var footer = One(55,769,575,793,"Aussteller im Fußbereich").Split('·', StringSplitOptions.TrimEntries);
+            var footerRows = Rows(55,769,575,821);
+            if (desktop && footerRows.Length != 2) throw Bad("Die Fußzeile muss Aussteller und Steuernummer eindeutig enthalten.");
+            var footer = (desktop ? footerRows[0] : One(55,769,575,793,"Aussteller im Fußbereich")).Split('·', StringSplitOptions.TrimEntries);
             if (sender.Length != 3 || footer.Length != 3 ||
                 !string.Equals(sender[0], footer[0], StringComparison.OrdinalIgnoreCase) ||
                 !string.Equals(StreetKey(sender[1]), StreetKey(footer[1]), StringComparison.OrdinalIgnoreCase) ||
@@ -76,41 +93,73 @@ internal static class KigInvoice
                 throw Bad("Aussteller oder Anschrift sind nicht eindeutig zugeordnet.");
             var (sellerPost, sellerCity) = City(sender[2], false);
             var buyer = Rows(55,162,390,250);
-            if (buyer is not ["Firma", "NetProof GmbH", _, _])
+            if (desktop ? buyer.Length is < 3 or > 5 : buyer is not ["Firma", "NetProof GmbH", _, _])
                 throw Bad("Die Empfängeranschrift entspricht nicht der unterstützten KIG-Einzelvorlage.");
-            var (buyerPost, buyerCity) = City(buyer[3], true);
+            var (buyerPost, buyerCity) = City(buyer[^1], true);
+            var buyerName = string.Join(" ", buyer[..^2].Skip(buyer[0] == "Firma" ? 1 : 0));
+            if (buyerName.Length == 0 || !buyerName.Any(char.IsLetter) || !buyer[^2].Any(char.IsLetter))
+                throw Bad("Name oder Straße des Empfängers fehlt.");
 
             var heading = string.Join(' ', Rows(55,377,565,400));
             Match(@"^Anzahl Artikel Einzelpreis\s*/\s*EUR Gesamtpreis\s*/\s*EUR$", heading, "Positionskopf");
-            var body = Rows(55,398,565,439);
-            if (body.Length != 2) throw Bad("Erwartet wird genau eine Position mit dem ausgewiesenen Erlösanteil.");
+            // Identify the boundaries by their printed labels. Never treat a price as a continuation.
+            var rows = Groups(words).Select(row => new {
+                Text = string.Join(" ", row.Select(w => w.Text)),
+                Top = row.Min(w => page.Height - w.BoundingBox.Top),
+                Bottom = row.Max(w => page.Height - w.BoundingBox.Bottom)
+            }).ToArray();
+            int Anchor(string prefix)
+            {
+                var indices = Enumerable.Range(0,rows.Length).Where(i =>
+                    rows[i].Text.StartsWith(prefix,StringComparison.OrdinalIgnoreCase)).ToArray();
+                if (indices.Length != 1) throw Bad("Die Angabe „" + prefix + "“ fehlt oder ist mehrfach vorhanden.");
+                return indices[0];
+            }
+            int summary = desktop ? Anchor("Nettobetrag in EUR") : 0;
+            if (desktop && (summary + 8 != rows.Length || Anchor("zzgl.") != summary+1 ||
+                Anchor("Rechnungsbetrag in EUR") != summary+2 || Anchor(Immediate) != summary+3 ||
+                Anchor("Kontoinhaber:") != summary+4 || Anchor("Umsatzsteuer-Identifikationsnummer") != summary+5))
+                throw Bad("Summen, Zahlung und Fußzeile sind nicht eindeutig zugeordnet.");
+            var boundary = desktop ? rows[summary].Top - 1 : 439;
+            if (desktop && (Anchor("Rechnungsnr.") >= Anchor("Anzahl Artikel") ||
+                summary <= Anchor("Anzahl Artikel") + 1))
+                throw Bad("Rechnungskopf und Positionsblock sind nicht eindeutig.");
+            var body = Rows(55,398,565,boundary);
+            if (desktop && (words.Any(w => page.Height-w.BoundingBox.Top >= 398 && page.Height-w.BoundingBox.Bottom <= boundary &&
+                    (w.BoundingBox.Left < 55 || w.BoundingBox.Right > 565 ||
+                     (page.Height-w.BoundingBox.Top >= 420 && (w.BoundingBox.Left < 95 || w.BoundingBox.Right > 393)))) ||
+                    body.Skip(1).Any(t => Regex.IsMatch(t, @"(?i)\d+,\d{2}\s*(?:€|EUR)|\b(?:Skonto|Rabatt|Vorauszahlung|bezahlt|Lieferdatum|Leistungsdatum)\b"))))
+                throw Bad("Zusätzliche Position oder abweichende Zahlungsangabe. Bitte den Beleg prüfen.");
+            if (desktop ? body.Length != summary - Anchor("Anzahl Artikel") - 1 : body.Length != 2) throw Bad(desktop ? "Erwartet wird genau eine bepreiste Position." : "Erwartet wird genau eine Position mit dem ausgewiesenen Erlösanteil.");
             var quantity = Match(@"^([1-9][0-9]{0,5})$", One(55,399,94,420,"Menge"),"Menge");
             var item = One(96,399,392,422,"Artikel");
             var price = Amount(Match("^"+Money+"$", One(396,399,488,422,"Einzelpreis"),"Einzelpreis").Value);
             var line = Amount(Match("^"+Money+"$", One(495,399,565,422,"Positionsbetrag"),"Positionsbetrag").Value);
-            var description = Match(@"^50\s*% vom Verkaufserlös$", body[1], "Erlösanteil").Value;
-            decimal Total(string pattern, int top, string area) =>
-                Amount(Match(pattern + @"\s*:\s*(" + Money + ")$", One(300,top,565,top+21,area),area).Groups[1].Value);
-            var net = Total(@"^Nettobetrag in EUR",445,"Netto");
-            var tax = Total(@"^zzgl\.\s*19\s*%\s*Mwst\.",460,"Umsatzsteuer");
-            var gross = Total(@"^Rechnungsbetrag in EUR",475,"Brutto");
+            var description = desktop ? string.Join(" ",body.Skip(1)) : Match(@"^50\s*% vom Verkaufserlös$", body[1], "Erlösanteil").Value;
+            decimal Total(string pattern, int offset, string area) =>
+                Amount(Match(pattern + @"\s*:\s*(" + Money + ")$", desktop ? rows[summary+offset].Text : One(300,445+15*offset,565,466+15*offset,area),area).Groups[1].Value);
+            var net = Total(@"^Nettobetrag in EUR",0,"Netto");
+            var tax = Total(@"^zzgl\.\s*19\s*%\s*Mwst\.",1,"Umsatzsteuer");
+            var gross = Total(@"^Rechnungsbetrag in EUR",2,"Brutto");
             var count = decimal.Parse(quantity.Value,CultureInfo.InvariantCulture);
             if (price <= 0 || count * price != line || line != net ||
                 decimal.Round(net * .19m,2,MidpointRounding.AwayFromZero) != tax || net + tax != gross)
                 throw Bad("Positionsbetrag, Umsatzsteuer oder Rundung stimmen nicht überein.");
-            if (One(50,511,575,535,"Fälligkeit") != Immediate)
+            if ((desktop ? rows[summary+3].Text : One(50,511,575,535,"Fälligkeit")) != Immediate)
                 throw Bad("Die Fälligkeit oder Zahlungsart ist nicht eindeutig.");
-            if (Rows(50,495,575,511).Length != 0 || Rows(50,592,575,769).Any(row =>
-                    Regex.IsMatch(row, @"(?i)Leistungs(?:datum|zeit|zeitraum)|Lieferdatum|\b(?:bezahlt|Vorauszahlung)\b")))
+            if (!desktop && (Rows(50,495,575,511).Length != 0 || Rows(50,592,575,769).Any(row =>
+                    Regex.IsMatch(row, @"(?i)Leistungs(?:datum|zeit|zeitraum)|Lieferdatum|\b(?:bezahlt|Vorauszahlung)\b"))))
                 throw Bad("Eine zusätzliche Leistungs- oder Zahlungsaussage wird in dieser Vorlage nicht unterstützt.");
 
-            var bankWords = words.Where(w => page.Height-w.BoundingBox.Top >= 531 && page.Height-w.BoundingBox.Bottom <= 555).ToArray();
-            bool AcrossBank(PdfRectangle b) => page.Height-b.Top < 555 && page.Height-b.Bottom > 531;
+            double bankTop = desktop ? rows[summary+4].Top - 0.1 : 531;
+            double bankBottom = desktop ? rows[summary+4].Bottom + 0.1 : 555;
+            var bankWords = words.Where(w => page.Height-w.BoundingBox.Top >= bankTop && page.Height-w.BoundingBox.Bottom <= bankBottom).ToArray();
+            bool AcrossBank(PdfRectangle b) => page.Height-b.Top < bankBottom && page.Height-b.Bottom > bankTop;
             if (bankWords.Any(w => w.Letters.Any(l => l.RenderingMode is TextRenderingMode.Neither or TextRenderingMode.NeitherClip)) ||
                 page.GetImages().Any(img => AcrossBank(img.BoundingBox)) ||
                 page.Paths.Any(path => path.IsFilled && path.GetBoundingRectangle() is {} bounds && AcrossBank(bounds)))
                 throw Bad("Der KIG-Bankblock muss sichtbar und eindeutig als Text vorliegen.");
-            var bankLine = One(50,531,575,555,"Bankverbindung");
+            var bankLine = One(50,bankTop,575,bankBottom,"Bankverbindung");
             var printed = Match(Bank, bankLine, "Bankverbindung");
             var allText = string.Join('\n', Lines(words));
             if (Regex.Matches(allText, @"\b(?:IBAN|BIC|SWIFT|Kontoinhaber)\s*:", RegexOptions.IgnoreCase).Count != 3 ||
@@ -119,19 +168,22 @@ internal static class KigInvoice
             var iban = string.Concat(printed.Groups["iban"].Value.Where(c => !char.IsWhiteSpace(c))).ToUpperInvariant();
             var bic = printed.Groups["bic"].Value.ToUpperInvariant();
             var holder = printed.Groups["holder"].Value;
-            if (!string.Equals(holder, sender[0], StringComparison.OrdinalIgnoreCase) ||
+            if (sample) payment = new PaymentDetails(iban, holder, bic, "");
+            else if (desktop) payment = accounts?.SingleOrDefault(a => a.Iban == iban);
+            if (payment == null || (!desktop && !iban.StartsWith("NL",StringComparison.Ordinal)) ||
+                !string.Equals(holder, sender[0], StringComparison.OrdinalIgnoreCase) ||
                 !string.Equals(holder, payment.Beneficiary, StringComparison.OrdinalIgnoreCase) ||
                 iban != payment.Iban || BicComparisonKey(bic) != BicComparisonKey(payment.Bic))
                 throw new BridgeException(15, "Die lesbare Bankverbindung oder der Kontoinhaber widerspricht dem KIG-Profil.");
             var visiblePayment = payment with { Iban = iban, Bic = bic, Beneficiary = sender[0] };
             visiblePayment.Validate(sender[0]);
             var vat = Match(@"^Umsatzsteuer-Identifikationsnummer\s*:\s*(DE[0-9]{9})$",
-                One(50,557,575,582,"Umsatzsteuer-ID"),"Umsatzsteuer-ID").Groups[1].Value;
+                desktop ? rows[summary+5].Text : One(50,557,575,582,"Umsatzsteuer-ID"),"Umsatzsteuer-ID").Groups[1].Value;
             var fiscal = Match(@"\bSteuernummer\s*:\s*([0-9]{2}/[0-9]{3}/[0-9]{5})$",
-                One(55,791,575,815,"Steuernummer"),"Steuernummer").Groups[1].Value;
+                desktop ? footerRows[1] : One(55,791,575,815,"Steuernummer"),"Steuernummer").Groups[1].Value;
 
             return new Program.Snapshot(number, date, null, sender[0], footer[1], sellerPost, sellerCity, vat,
-                buyer[1], buyer[2], buyerPost, buyerCity, item, description, count, price, line, 19, net, tax, gross,
+                buyerName, buyer[^2], buyerPost, buyerCity, item, description, count, price, line, 19, net, tax, gross,
                 "Sofort fällig per Überweisung.", new(), visiblePayment)
             {
                 DueDate = date, PrintedReference = printedReference, FiscalNumber = fiscal
@@ -142,10 +194,13 @@ internal static class KigInvoice
     static string BicComparisonKey(string bic) =>
         bic.Length == 11 && bic.EndsWith("XXX", StringComparison.Ordinal) ? bic[..8] : bic;
 
-    static string StreetKey(string street) =>
+    internal static string StreetKey(string street) =>
         Regex.Replace(street, @"(?:str\.|straße)(?=\s+[0-9])", "strasse", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
-    static string[] Lines(IEnumerable<Word> words)
+    static string[] Lines(IEnumerable<Word> words) =>
+        Groups(words).Select(row => string.Join(" ",row.Select(w => w.Text))).ToArray();
+
+    static IEnumerable<Word[]> Groups(IEnumerable<Word> words)
     {
         var rows = new List<List<Word>>();
         foreach (var word in words.OrderByDescending(w => w.BoundingBox.Bottom))
@@ -154,7 +209,7 @@ internal static class KigInvoice
             if (row == null) rows.Add([word]);
             else row.Add(word);
         }
-        return rows.Select(r => string.Join(' ',r.OrderBy(w => w.BoundingBox.Left).Select(w => w.Text))).ToArray();
+        return rows.Select(r => r.OrderBy(w => w.BoundingBox.Left).ToArray());
     }
     static BridgeException Bad(string message) => new(11, message);
 }

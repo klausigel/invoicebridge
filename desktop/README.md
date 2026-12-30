@@ -1,12 +1,28 @@
-# InvoiceBridge 1.1.3 von KIG Software Solutions
+# InvoiceBridge 1.2.0 von KIG Software Solutions
 
-## Setup.exe für Peter
+## Entwicklungsstand 1.2
 
-Für die Installation genügt die einzelne Datei Setup.exe. Sie enthält die geprüfte MSI 1.1.3 mit dem freigegebenen Profil. Vertraulich behandeln. Start im eigenen Windows-Konto unter Windows 11 x64 mit integriertem .NET Framework 4.8 oder höher.
+Die neutrale Anwendung erkennt bei jedem PDF das einseitige BEOSYS-Layout 01 oder die KIG-Vorlage mit einer bepreisten Position und optionalen Beschreibungszeilen (jeweils 19 % Umsatzsteuer). Unbekannte oder mehrdeutige Layouts werden abgewiesen. Die Erkennung wechselt keine Firmendaten. Der CSV-Import ist ausschließlich für BEOSYS vorgesehen.
+
+- Die webbasierte Desktop-Oberfläche, Dateisuche, Stapel, Rechnungsmodell und Export sind gemeinsam.
+- `Profiles/InvoiceProfile.cs` definiert PDF-Erkennung, Nummernsuche, CSV-Import, Datenabgleich und die zusätzliche Ausstellerprüfung.
+- `Profiles/Beosys` enthält die Positions- und Summenregeln, das Spaltenlayout, die Einheiten und den A/B/C-Abgleich.
+- `Profiles/Kig` verwendet den gemeinsamen KIG-Leser und XML-Export. Die gespeicherten Firmendaten müssen zum sichtbaren Aussteller und Bankblock passen. Die gedruckte Referenz bleibt erhalten. Unter `Company.Accounts` stehen die Konten desselben Inhabers mit optionaler Bezeichnung und genau einem Standardkonto. Die bisherigen Felder `Iban/Bic` und `SecondIban/SecondBic` werden beim Laden abgebildet und erst beim nächsten Speichern der Firmendaten ersetzt. Alte Versionen können die neue Liste nicht lesen. Die personalisierte Ausgabe behält ihr festes Profil. Die Vorschau zeigt je Beleg die gedruckte, geprüfte Bankverbindung. Mehrere vollständige KIG-Rechnungen in einer PDF werden seitenweise getrennt, bildlich mit dem Original verglichen und zusammen eingelesen. Jede Seite benötigt eine eigene Nummer. Der Stapel ist auf 50 Rechnungen beschränkt. Die lokalen Browserprüfungen verwenden eine temporäre Kopie des Entwicklungsprofils.
+- `Profiles/Hassfa` ergänzt das BEOSYS-Format um das freigegebene Firmenprofil und die Bildprüfung des Briefkopfs. Die neutrale Fassung prüft die Steuernummer gegen gespeicherte Firmendaten, hat aber keinen freigegebenen Vergleichsbriefkopf.
+- `Profiles/DesktopEdition.cs` begrenzt die verfügbaren Profile beim Bau. Nur die neutrale Fassung erkennt das Layout automatisch. Bei einem Fehler wird kein anderes Profil ausprobiert.
+
+Neue neutrale Stammdaten verwenden den Schlüssel `Company`. Vorhandene neutrale Dateien aus 1.1 mit dem Schlüssel `Hassfa` bleiben lesbar und behalten ihn beim Bearbeiten. Mehrdeutige Einträge sperren die Verarbeitung. Die Kundenfassung verwendet weiterhin ihre eigenen geprüften Daten in einem separaten Profilordner.
+
+## Separates Kunden-Setup
+
+Die ausgelieferte Haßfa-Fassung 1.1.3 wird auf `release/1.1` gewartet. Die 1.2 auf `main` hat keine freigegebene Kunden-MSI. Bis zur separaten Abnahme bleibt die Bindung in `Setup.cs` leer und der Launcher-Bau gesperrt.
+
+
+Nach Freigabe enthält die einzelne Datei Setup.exe die geprüfte Kunden-MSI mit dem freigegebenen Profil. Vertraulich behandeln. Start im eigenen Windows-Konto unter Windows 11 x64 mit integriertem .NET Framework 4.8 oder höher.
 
 Sind alle drei x64-Laufzeitdateien mindestens auf Stand 14.40, startet der Installer die MSI offline. Andernfalls bietet er den direkten Download der von Microsoft signierten Visual-C++-Laufzeit 14.52.37025.0 an. Erst nach Klick auf „Herunterladen und installieren“ erfolgt der Abruf. Die Laufzeitinstallation kann Administratorrechte verlangen. Bei einer Neustartaufforderung Windows neu starten und danach Setup.exe noch einmal öffnen. Bei einem Abbruch oder einer abweichenden Prüfsumme startet die MSI nicht.
 
-Lokaler Bau mit `python -B scripts/build-setup.py` aus dem Projektverzeichnis. Die Eingabe ist die unveränderte Kunden-MSI unter %LOCALAPPDATA%/KIG/InvoiceBridge-Paketbau/build/Hassfa113. Die Ausgabe landet in einem neuen privaten Unterordner Setup113. Kein Microsoft-Installer wird im Setup gespeichert. Lizenztext und Bootstrapper-Quellcode lassen sich über den Link im Setup-Fenster speichern. Die Quelltexte der Anwendung liegen im installierten Quellarchiv.
+Lokaler Bau mit `python -B scripts/build-setup.py` aus dem Projektverzeichnis. Die Eingabe ist die unveränderte Kunden-MSI unter %LOCALAPPDATA%/KIG/InvoiceBridge-Paketbau/build/Hassfa120. Die Ausgabe landet in einem neuen privaten Unterordner Setup120. Kein Microsoft-Installer wird im Setup gespeichert. Lizenztext und Bootstrapper-Quellcode lassen sich über den Link im Setup-Fenster speichern. Die Quelltexte der Anwendung liegen im installierten Quellarchiv.
 
 Bei jedem neuen Release die produktive MSI erneut prüfen und die Konstanten für Größe und SHA-256 im Launcher anpassen. Für Änderungen der Laufzeit den aktuellen offiziellen x64-Link von https://learn.microsoft.com/cpp/windows/latest-supported-vc-redist verwenden, Microsoft-Signatur und Version prüfen und die unveränderliche Downloadadresse, Größe und Prüfsumme im Launcher aktualisieren. Die äußere EXE ist unsigniert. Die eingebetteten Prüfsummen allein beweisen nicht die Herkunft des Setups.
 
@@ -19,11 +35,11 @@ Im Startmenü „InvoiceBridge - Haßfa TEST“ öffnen. Beim ersten Start legt 
 Für den lokalen Paketbau mit den vorhandenen Offline-Werkzeugen einen freien Ausgabeordner je Variante verwenden. Beispiel für den Testbuild aus dem Projektverzeichnis
 
 ```powershell
-dotnet publish desktop/InvoiceBridge.Desktop.csproj -c Release -r win-x64 --self-contained true -p:IncludeLocalInvoiceConfig=false -p:DebugType=None -p:PilotTest=true -o artifacts/Windows113/Pilot113/publish
+dotnet publish desktop/InvoiceBridge.Desktop.csproj -c Release -r win-x64 --self-contained true -p:IncludeLocalInvoiceConfig=false -p:DebugType=None -p:PilotTest=true -o artifacts/Windows120/Pilot120/publish
 python scripts/package-desktop.py --pilot-test
 ```
 
-Für das neutrale Paket PilotTest=false und Neutral113 verwenden und --pilot-test weglassen. WiX 5.0.2 wird in artifacts/Peter09/compiler erwartet. Pakete nur aus einem kontrollierten Arbeitsverzeichnis erstellen. Vor Weitergabe sind fachliche Freigabe, Lizenzprüfung und ein unabhängiger Installationstest erforderlich.
+Für das neutrale Paket PilotTest=false und Neutral120 verwenden und --pilot-test weglassen. WiX 5.0.2 wird in artifacts/Peter09/compiler erwartet. Pakete nur aus einem kontrollierten Arbeitsverzeichnis erstellen. Vor Weitergabe sind fachliche Freigabe, Lizenzprüfung und ein unabhängiger Installationstest erforderlich.
 
 ## Getrennte Variante „InvoiceBridge für Haßfa“
 
@@ -33,7 +49,7 @@ Die MSI setzt Windows x64 mit Microsoft Visual C++ v14 x64 ab 14.40 voraus. Vor 
 
 Die Variante verlangt einen separat überprüften sichtbaren Briefkopf. Der Vergleich nutzt das obere Sechstel des gerenderten RGB-Seitenbilds bei 150 dpi. Nur ein einheitlicher geprüfter Ausschnitt eignet sich als Referenz. Bei abweichendem oder leerem Briefkopf wird die Rechnung blockiert. Der Kontoinhaber muss in dieser Version dem Aussteller entsprechen. Vor Weitergabe alle vier Originale und Negativfälle am installierten Produkt prüfen.
 
-`python -B scripts/package-desktop.py --hassfa-internal` erstellt die gemeinsame Paketmechanik mit ausschließlich synthetischen Daten in einem freien Ordner `artifacts/Windows113/HassfaInternal113`. Die Kennzeichnung INTERN TEST, das Installationsverzeichnis, die MSI-Upgrade-ID, das Profil und die Ausgaben sind getrennt. Das interne Muster wird beim Kompilieren über seine Prüfsumme festgelegt. Eine bereits vorhandene abweichende Benutzerkonfiguration blockiert den Export.
+`python -B scripts/package-desktop.py --hassfa-internal` erstellt die gemeinsame Paketmechanik mit ausschließlich synthetischen Daten in einem freien Ordner `artifacts/Windows120/HassfaInternal120`. Die Kennzeichnung INTERN TEST, das Installationsverzeichnis, die MSI-Upgrade-ID, das Profil und die Ausgaben sind getrennt. Das interne Muster wird beim Kompilieren über seine Prüfsumme festgelegt. Eine bereits vorhandene abweichende Benutzerkonfiguration blockiert den Export.
 
 Browserprüfung im isolierten internen Testprofil mit installiertem Edge, Node und Playwright
 
@@ -52,28 +68,39 @@ Das Paket mit dem Zusatz INTERN TEST weist Originale absichtlich ab. Es enthält
 
 Erst nach Klaus’ fachlicher Bestätigung den exakten Stand des lokalen Profils einschließlich Steuernummer, Kontoinhaber und Kontoverbindung für die Abnahme binden. Dazu den sichtbaren Kopf des ersten Originals und den unabhängig bestätigten Kontoinhaber verwenden. Bei abweichendem Kontoinhaber stoppen. Kein automatischer Rückgriff auf das allgemeine Benutzerprofil. Die privaten Dateien approved.json und freigabe.sha256 gehören ausschließlich unter %LOCALAPPDATA%\KIG\InvoiceBridge-Paketbau\Abnahme. Die Prüfsumme bindet die geprüften Bytes und ersetzt keine fachliche Bestätigung.
 
-`python -B scripts/package-desktop.py --hassfa-acceptance` prüft die Freigabe, die vier Briefköpfe und Steuernummern und erstellt das eigene Paket außerhalb des Checkouts in einem neuen Ordner unter InvoiceBridge-Paketbau\build\HassfaAbnahme113. Die EXE enthält das lesbare Profil. Nur intern und lokal aufbewahren. Nicht weitergeben.
+`python -B scripts/package-desktop.py --hassfa-acceptance` prüft die Freigabe, die vier Briefköpfe und Steuernummern und erstellt das eigene Paket außerhalb des Checkouts in einem neuen Ordner unter InvoiceBridge-Paketbau\build\HassfaAbnahme120. Die EXE enthält das lesbare Profil. Nur intern und lokal aufbewahren. Nicht weitergeben.
 
 1. Im frischen Windows-Benutzerkonto die MSI öffnen und „InvoiceBridge für Haßfa - ABNAHME“ über das Startmenü starten. Keine weitere Einrichtung. Icon, Hersteller, Version, Ausgabeziel und Hinweis auf 50 Dateien kontrollieren.
 2. Zuerst das Original mit der Endung 102249353 wählen. Vorschau, Daten und validierte Ausgabe in einem leeren lokalen Ordner prüfen.
 3. Für den Viererstapel einen zweiten leeren Ordner verwenden. Alle vier Ergebnisse einschließlich XML, PDF/A, Bildvergleich, Kernbeträgen, Porto, Skonto und Unterzeilen prüfen. Originale und Ergebnisse aufbewahren.
 4. Eine abweichende Ausstellerzeile bei gleichem Layout und gleicher Steuernummer in einem dritten leeren Ziel testen. Ablehnung am Briefkopf und null Ausgabedateien nachweisen. Nur Status und Anzahl dokumentieren.
 
+## Startprofile in Visual Studio
+
+Das Projekt **InvoiceBridge.Desktop** als Startprojekt auswählen. Bei einer offenen Debug-Sitzung zuerst **Beenden** in der Anwendung anklicken. Danach neben dem grünen Startknopf das gewünschte Profil wählen.
+
+- **InvoiceBridge – Entwicklung** ist der erste Eintrag. Stammdaten, PDF-Quellordner und Ausgabeordner liegen dauerhaft unter `%LOCALAPPDATA%\KIG\InvoiceBridge-Dev\config`. Das voreingestellte Exportziel ist `%USERPROFILE%\InvoiceBridge-Dev\Ausgabe`.
+- **InvoiceBridge – Erstinstallation** erzeugt pro Prozess einen neuen leeren Einstellungsordner unter Windows-Temp. **Beenden** entfernt die drei Konfigurationsdateien. Ein erzwungener Abbruch im Debugger kann Dateien zurücklassen. Beim nächsten Start werden sie ignoriert. Für Tests nur Beispieldaten verwenden. Die exportierten Rechnungen bleiben erhalten. Standardziel ist `%USERPROFILE%\InvoiceBridge-Dev\Erstinstallation\Ausgabe`.
+
+Beide Modi werden im Fenstertitel und über dem Formular angezeigt. Ohne Startprofil (direkter EXE-Start oder `dotnet run --no-launch-profile`) gilt weiterhin das neutrale Windows-Profil `InvoiceBridge`. Personalisierte Pakete und Pilotpakete ignorieren die Entwicklungsmodi. Das HTTP-Projekt hat eigene Starteinstellungen.
+
+Nach einem Release-Build prüft `node scripts/test-launch-profiles.cjs` die beiden Profile über das .NET CLI und Edge. Der Test benötigt Playwright.
+
 ## Neutrale Entwicklerfassung
 
-Den lokalen 0.9-Build im Checkout über `desktop\bin\0.9\InvoiceBridge.Desktop.exe` starten. Die EXE öffnet den Standardbrowser auf einer freien lokalen Adresse. Ein API-Schlüssel ist nicht erforderlich. **Beenden** beendet den lokalen Prozess. Nach Schließen des Tabs endet der Prozess nach etwa drei Minuten ohne Kontakt.
+Den lokalen Release-Build im Checkout über `desktop\bin\Release\net10.0-windows\InvoiceBridge.Desktop.exe` starten. Die EXE öffnet den Standardbrowser auf einer freien lokalen Adresse. Ein API-Schlüssel ist nicht erforderlich. **Beenden** beendet den lokalen Prozess. Nach Schließen des Tabs endet der Prozess nach etwa drei Minuten ohne Kontakt.
 
 ## Einstellungen
 
-Oben rechts lässt sich das vorhandene Haßfa-Profil vor der ersten Rechnung bearbeiten. **Ordner speichern** übernimmt einen vorhandenen lokalen Ordner, einen UNC-Pfad (\\Server\Freigabe\Ausgabe) oder ein verbundenes Netzlaufwerk. Bei Netzlaufwerken speichert die Anwendung den Freigabepfad. Sie nutzt die Windows-Anmeldung für die aktuelle und folgende Sitzungen. **Vorgabe einsetzen** trägt den Standardpfad ein. Erst **Ordner speichern** übernimmt die Änderung. Ist der gespeicherte Ordner nicht mehr verfügbar, bleibt der Export gesperrt, bis ein erreichbares Ziel angegeben wurde.
+Oben rechts lässt sich die eigene Firma vor der ersten Rechnung einrichten. **Ordner speichern** übernimmt einen vorhandenen lokalen Ordner, einen UNC-Pfad (\\Server\Freigabe\Ausgabe) oder ein verbundenes Netzlaufwerk. Bei Netzlaufwerken speichert die Anwendung den Freigabepfad. Sie nutzt die Windows-Anmeldung für die aktuelle und folgende Sitzungen. **Vorgabe einsetzen** trägt den Standardpfad ein. Erst **Ordner speichern** übernimmt die Änderung. Ist der gespeicherte Ordner nicht mehr verfügbar, bleibt der Export gesperrt, bis ein erreichbares Ziel angegeben wurde.
 
 Die Versionsanzeige prüft die Anwesenheit der lokalen Prüfwerkzeuge. Die tatsächliche Validierung läuft bei jedem Export. Der Sitzungsverlauf zeigt die letzten 20 Exportversuche mit Uhrzeit und Stückzahlen. Er enthält keine Rechnungsnummern oder Bankdaten und wird beim Neuladen verworfen.
 
 ## Rechnung erstellen
 
-1. Original-PDF ablegen oder auswählen. Unterstützt wird die einseitige Haßfa-Vorlage bis 1 MiB mit 19 % USt.
+1. Original-PDF ablegen oder auswählen. Unterstützt wird das einseitige BEOSYS-Layout 01 bis 1 MiB mit 19 % USt.
 2. Vorschau, Positionen, Datum und Beträge vergleichen. Unterzeilen und zusätzliche Referenzen lassen sich aufklappen. Skonto bleibt Bestandteil der Zahlungsbedingungen. Bei der Werkstattposition die gedruckte Einheit mit der angezeigten Abrechnungseinheit vergleichen.
-3. Das lokale Haßfa-Profil wird bei gleicher Steuernummer automatisch geladen. Unter **Aussteller und Zahlung** zeigt **Gespeicherte Stammdaten anzeigen** die Anschrift und Zahlungsdaten. **Stammdaten ändern** öffnet die vorbelegten Felder für Firma, Anschrift, IBAN und BIC. **Stammdaten speichern** aktualisiert das lokale Profil für die aktuelle und künftige Rechnungen. Die Steuernummer bleibt fest zugeordnet. Bereits exportierte PDFs bleiben unverändert. Firma und Kontoinhaber müssen übereinstimmen. Die IBAN-Prüfsumme bestätigt keine Kontoinhaberschaft. Bei Abweichungen nicht exportieren.
+3. Das lokale Firmenprofil wird bei gleicher Steuernummer automatisch geladen. Unter **Aussteller und Zahlung** zeigt **Gespeicherte Stammdaten anzeigen** die Anschrift und Zahlungsdaten. **Stammdaten ändern** öffnet die vorbelegten Felder für Firma, Anschrift, IBAN und BIC. **Stammdaten speichern** aktualisiert das lokale Profil für die aktuelle und künftige Rechnungen. Die Steuernummer bleibt fest zugeordnet. Bereits exportierte PDFs bleiben unverändert. Firma und Kontoinhaber müssen übereinstimmen. Die IBAN-Prüfsumme bestätigt keine Kontoinhaberschaft. Bei Abweichungen nicht exportieren.
 4. **ZUGFeRD-PDF speichern** schreibt die Datei als `<Originalname>-E.pdf` in den eingestellten Ordner. Die Vorgabe ist `%USERPROFILE%\InvoiceBridge\Ausgabe`. **Ordner öffnen** zeigt den Speicherort im Explorer. Über **Ändern** lässt sich der Speicherort auch für kommende Starts ändern. Bei gleicher Steuernummer werden die Ausstellerangaben wiederverwendet. **Neuer Vorgang** leert die Auswahl ohne Dateidialog.
 
 Der Export wartet auf CII-Schema, EN 16931, Hybridprüfung, PDF/A-3b, XML-Rückvergleich und Bildvergleich. Vorhandene Dateien bleiben erhalten. Kein GiroCode. Die visuelle Prüfung verwendet den Vergleich der gesamten Seite mit 150 dpi und 0,5 % Pixeltoleranz. Kontrolliert wird außerdem die Lesbarkeit der Rechnungsnummer als Text. PDF/A-3b garantiert keine vollständige Unicode-Abbildung.
@@ -108,6 +135,7 @@ Unterstützt werden die Einheiten `Stck` und `ea` bei einer einzelnen Abrechnung
 
 ```powershell
 dotnet build desktop\InvoiceBridge.Desktop.csproj -c Release -p:IncludeLocalInvoiceConfig=false
+pwsh -File scripts/test-neutral-profile.ps1
 node scripts/test-hassfa-browser.cjs --negative
 node scripts/test-hassfa-browser.cjs <Originalordner> --preset
 node scripts/test-hassfa-browser.cjs <Originalordner> --preset --batch
@@ -117,4 +145,14 @@ Die Browsertests benötigen Edge und das Node-Modul Playwright. Der Negativtest 
 
 Der lokale Start verwendet die .NET-10-Runtimes für Windows Desktop und ASP.NET Core sowie die Werkzeuge aus `.tools` im Checkout. Der Ausgabeordner allein ist keine portable Installation. Das Projekt nutzt die Stile und die Dateiauswahl von InvoiceBridge.Http. Der separate lokale Prozess lauscht ausschließlich auf 127.0.0.1. Die Mandantenanmeldung des regulären HTTP-Projekts bleibt bestehen.
 
-Der Standardordner steht in `output.json` neben der Profilkonfiguration. Die lokalen Stammdaten stehen im Klartext unter `%LOCALAPPDATA%\KIG\InvoiceBridge\config\appsettings.json` im Objekt `Hassfa` mit `Name`, `Street`, `Zip`, `City`, `TaxId`, `Iban` und `Bic`. Diese Datei gehört weder ins Repository noch in die Auslieferung. Die Anwendung liest sie bei der Belegauswahl und kontrolliert sie vor dem Export. Abweichende Steuernummern und ungültige Profile sperren den Export. Fehlt die Datei, bleibt die manuelle Sitzungseingabe möglich. Temporäre Arbeitsdateien werden regulär auch im Fehlerfall entfernt. Nach einem Prozessabbruch können Dateien im Windows-Temp-Ordner verbleiben.
+Der Standardordner steht in `output.json` neben der Profilkonfiguration. Die lokalen Stammdaten stehen im Klartext unter `%LOCALAPPDATA%\KIG\InvoiceBridge\config\appsettings.json` bei neuen neutralen Profilen im Objekt `Company` mit `Name`, `Street`, `Zip`, `City`, `TaxId`, `Iban` und `Bic`. Diese Datei gehört weder ins Repository noch in die Auslieferung. Die Anwendung liest sie bei der Belegauswahl und kontrolliert sie vor dem Export. Abweichende Steuernummern und ungültige Profile sperren den Export. Fehlt die Datei, bleibt die manuelle Sitzungseingabe möglich. Temporäre Arbeitsdateien werden regulär auch im Fehlerfall entfernt. Nach einem Prozessabbruch können Dateien im Windows-Temp-Ordner verbleiben.
+
+
+### KIG im lokalen Entwicklungsprofil testen
+
+Nach dem Release-Build mit Playwright und Edge aus dem Projektverzeichnis ausführen. Originale außerhalb des Projekts lassen.
+
+- `node scripts/test-kig-desktop.cjs <Original-PDF>` prüft Einzelbeleg, fehlende Stammdaten und unbekannte oder mehrdeutige Vorlagen.
+- `node scripts/test-kig-batch.cjs <Sammel-PDF> <Einzel-PDF-mit-zweitem-Konto> <weitere-Einzel-PDFs...>` erwartet zwei verschiedene vollständige Rechnungen in der ersten Datei, insgesamt beide Konten und eindeutige Rechnungsnummern. Prüft die Aufteilung, die Kontenanzeige, den validierten Stapel und die Ablehnung nach Entfernen des zweiten Kontos in der Testkopie.
+
+- `node scripts/test-setup-accounts.cjs <KIG-Einzelbeleg> <BEOSYS-Einzelbeleg>` prüft das Einrichten mit beiden Vorlagen, Abbrechen, doppelte IBAN, drei Konten, Standardwechsel, Entfernen und Export. Für die manuelle Ergänzung des grafischen Briefkopfs verwendet der Test die lokal bestätigten Angaben aus dem neutralen Bestandsprofil. Änderungen und Ausgaben bleiben auf temporäre Testordner beschränkt.

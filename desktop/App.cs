@@ -33,11 +33,9 @@ static class App
         var token = Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
         string origin = "";
         var session = new Review();
-#if HASSFA
-        var conflict = HassfaPackage.Initialize(session);
-#elif PILOT_TEST
-        var conflict = PilotTestProfile.Initialize(session);
-#endif
+        using var firstRun = DesktopEdition.LaunchMode == "FirstRun" ? new TemporaryConfiguration() : null;
+        if (firstRun != null) session.SettingsPath = firstRun.SettingsPath;
+        var conflict = DesktopEdition.Initialize(session);
         long lastSeen = Environment.TickCount64;
         using var gate = new SemaphoreSlim(1);
         app.Use(async (ctx, next) =>
@@ -73,13 +71,25 @@ static class App
         });
         app.UseDefaultFiles();
         app.UseStaticFiles();
+        app.MapPost("/local/first-run", () => Results.Json(new
+        {
+            launchMode = DesktopEdition.LaunchMode,
+            format = DesktopEdition.FormatLabel,
+            pdfFormat = session.Format.PdfFormat,
+            csvFormat = session.Format.CsvFormat,
+            conflict,
+            source = conflict == null ? session.SourceFolder() : "",
 #if HASSFA
-        app.MapPost("/local/first-run", () => Results.Json(new { setup = false, customer = true, conflict, source = conflict == null ? session.SourceFolder() : "" }));
+            setup = false, customer = true
 #elif PILOT_TEST
-        app.MapPost("/local/first-run", () => Results.Json(new { setup = false, pilot = true, conflict, source = conflict == null ? session.SourceFolder() : "" }));
+            setup = false, pilot = true
 #else
+            setup = !session.TestMode && !File.Exists(session.SettingsPath)
+#endif
+        }));
+#if !HASSFA && !PILOT_TEST
         app.MapPost("/local/profile", (ProfileInput data) => session.Profile(data));
-        app.MapPost("/local/first-run", () => Results.Json(new { setup = !session.TestMode && !File.Exists(session.SettingsPath), source = session.SourceFolder() }));
+        app.MapPost("/local/settings/sample", (HttpRequest request) => session.Sample(request));
         app.MapPost("/local/settings/profile", (ProfileInput data) => session.SaveSettings(data));
 #endif
         app.MapPost("/local/settings", () => session.Settings());
@@ -99,6 +109,7 @@ static class App
         await app.StartAsync();
         origin = app.Urls.Single();
 
+        bool usePipe = true;
         // The integration runner supplies a private pipe and an isolated output directory.
 #if PILOT_TEST || HASSFA
 #if HASSFA && !HASSFA_ACCEPTANCE && !HASSFA_INTERNAL
@@ -111,6 +122,10 @@ static class App
         {
             session.TestFolderFile = Path.Combine(directory, "output.json");
 #else
+        // Exercise the real launch profiles through the same private integration pipe.
+        bool checkLaunch = args is ["--profile-check"];
+        if (checkLaunch && (DesktopEdition.LaunchMode == null || !Console.IsInputRedirected || !Console.IsOutputRedirected))
+            return;
         if (args is ["--browser-test" or "--preset-test" or "--setup-test", var directory] && Console.IsInputRedirected && Console.IsOutputRedirected && Directory.Exists(directory) && !Directory.EnumerateFileSystemEntries(directory).Any())
         {
             session.RequirePreset = args[0] == "--preset-test";
@@ -120,19 +135,26 @@ static class App
                 var scratch = Directory.CreateTempSubdirectory("InvoiceBridge-profile-");
                 session.SettingsPath = Path.Combine(scratch.FullName, "test-profile.json");
                 app.Lifetime.ApplicationStopped.Register(() => scratch.Delete(true));
-                if (session.RequirePreset) File.Copy(LocalProfile.SettingsPath, session.SettingsPath, false);
+                if (session.RequirePreset) File.Copy(firstRun?.SettingsPath ?? LocalProfile.SettingsPath, session.SettingsPath, false);
             }
 #endif
             session.StandardOutput = session.Output = Path.GetFullPath(directory);
             if (session.TestFolderFile != null) session.LoadOutput();
-            token = Console.ReadLine() ?? "";
-            if (token.Length != 64 || !token.All(char.IsAsciiHexDigit)) return;
-            Console.WriteLine(origin);
         }
+#if !HASSFA && !PILOT_TEST
+        else if (checkLaunch) session.LoadOutput();
+#endif
         else
         {
             session.LoadOutput();
             Process.Start(new ProcessStartInfo(origin + "/#" + token) { UseShellExecute = true });
+            usePipe = false;
+        }
+        if (usePipe)
+        {
+            token = Console.ReadLine() ?? "";
+            if (token.Length != 64 || !token.All(char.IsAsciiHexDigit)) return;
+            Console.WriteLine(origin);
         }
         using var timer = new System.Threading.Timer(_ =>
         {

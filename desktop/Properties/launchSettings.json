@@ -1,0 +1,18 @@
+{
+  "profiles": {
+    "InvoiceBridge – Entwicklung": {
+      "commandName": "Project",
+      "launchBrowser": false,
+      "environmentVariables": {
+        "INVOICEBRIDGE_LAUNCH_MODE": "Development"
+      }
+    },
+    "InvoiceBridge – Erstinstallation": {
+      "commandName": "Project",
+      "launchBrowser": false,
+      "environmentVariables": {
+        "INVOICEBRIDGE_LAUNCH_MODE": "FirstRun"
+      }
+    }
+  }
+}
