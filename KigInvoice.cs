@@ -15,16 +15,21 @@ internal static class KigInvoice
     const string Bank = @"^Kontoinhaber:\s*(?<holder>.+?)\s*·\s*IBAN:\s*(?<iban>(?:NL|DE)[0-9]{2}[ A-Z0-9]+?)\s*·\s*BIC:\s*(?<bic>[A-Z]{4}(?:NL|DE)[A-Z0-9]{2}(?:[A-Z0-9]{3})?)$";
     const string Immediate = "Der Rechnungsbetrag ist sofort fällig. Bitte überweisen Sie den Betrag auf folgendes Konto:";
 
-    internal static bool Matches(Page page) => Matches(page, page.GetWords().ToArray(), true);
+    internal static bool Matches(Page page) => BodyOffset(page, page.GetWords().ToArray(), true) != null;
 
-    static bool Matches(Page page, Word[] words, bool desktop)
+    static int? BodyOffset(Page page, Word[] words, bool desktop)
     {
         bool Label(string pattern, double top, double bottom) => Lines(words.Where(w =>
             w.BoundingBox.Left >= 50 && w.BoundingBox.Right <= 560 &&
             page.Height - w.BoundingBox.Top >= top && page.Height - w.BoundingBox.Bottom <= bottom))
             .Any(line => Regex.IsMatch(line, pattern, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant));
-        return Label(@"^Rechnungsnr\s*\.", 305, 330) &&
-            Label(@"^Anzahl\s+Artikel", 373, 403) && Label(@"^Nettobetrag\s+in\s+EUR", 442, desktop ? 670 : 465);
+        // The short recipient block moves the entire invoice body up one line.
+        // Match all three anchors together, never individual widened search windows.
+        bool Fits(int dy) => Label(@"^Rechnungsnr\s*\.", 305 + dy, 330 + dy) &&
+            Label(@"^Anzahl\s+Artikel", 373 + dy, 403 + dy) &&
+            Label(@"^Nettobetrag\s+in\s+EUR", 442 + dy, (desktop ? 670 : 465) + dy);
+        bool regular = Fits(0), compact = desktop && Fits(-20);
+        return regular == compact ? null : regular ? 0 : -20;
     }
 
     internal static Program.Snapshot? Read(string file, PaymentDetails payment, bool authorized,
@@ -49,7 +54,7 @@ internal static class KigInvoice
             string[] Rows(double l, double t, double r, double b) => Lines(words.Where(w =>
                 w.BoundingBox.Left >= l && w.BoundingBox.Right <= r &&
                 page.Height - w.BoundingBox.Top >= t && page.Height - w.BoundingBox.Bottom <= b));
-            if (!Matches(page, words, desktop)) return null;
+            if (BodyOffset(page, words, desktop) is not int dy) return null;
             if (!authorized) throw new BridgeException(14, "Diese Rechnungsvorlage ist dem angemeldeten Mandanten nicht zugeordnet.");
             if (pdf.NumberOfPages != 1)
                 throw Bad("Die KIG-Datei enthält mehrere Seiten. Bitte eine einzelne Rechnung hochladen.");
@@ -76,12 +81,12 @@ internal static class KigInvoice
                 return (m.Groups[1].Value, m.Groups[2].Value);
             }
 
-            var number = Match(@"^Rechnungsnr\s*\.\s*:\s*([0-9]{8}-[0-9]{5})$", One(55,304,565,329,"Rechnungsnummer"),"Rechnungsnummer").Groups[1].Value;
-            if (!Rows(55,280,150,309).Any(line => line == "Rechnung") ||
-                !DateTime.TryParseExact(One(470,280,565,309,"Rechnungsdatum"), "dd.MM.yyyy",
+            var number = Match(@"^Rechnungsnr\s*\.\s*:\s*([0-9]{8}-[0-9]{5})$", One(55,304+dy,565,329+dy,"Rechnungsnummer"),"Rechnungsnummer").Groups[1].Value;
+            if (!Rows(55,280+dy,150,309+dy).Any(line => line == "Rechnung") ||
+                !DateTime.TryParseExact(One(470,280+dy,565,309+dy,"Rechnungsdatum"), "dd.MM.yyyy",
                     German, DateTimeStyles.None, out var date))
                 throw Bad("Das Rechnungsdatum ist nicht eindeutig.");
-            var printedReference = Match(@"^Referenz\s*:\s*(.{1,200})$", One(55,325,565,362,"Referenz"),"Referenz").Groups[1].Value;
+            var printedReference = Match(@"^Referenz\s*:\s*(.{1,200})$", One(55,325+dy,565,362+dy,"Referenz"),"Referenz").Groups[1].Value;
             var sender = One(55,139,566,165,"Absender").Split('·', StringSplitOptions.TrimEntries);
             var footerRows = Rows(55,769,575,821);
             if (desktop && footerRows.Length != 2) throw Bad("Die Fußzeile muss Aussteller und Steuernummer eindeutig enthalten.");
@@ -93,14 +98,14 @@ internal static class KigInvoice
                 throw Bad("Aussteller oder Anschrift sind nicht eindeutig zugeordnet.");
             var (sellerPost, sellerCity) = City(sender[2], false);
             var buyer = Rows(55,162,390,250);
-            if (desktop ? buyer.Length is < 3 or > 5 : buyer is not ["Firma", "NetProof GmbH", _, _])
+            if (desktop ? buyer.Length is < 3 or > 5 || (dy != 0 && buyer.Length != 3) : buyer is not ["Firma", "NetProof GmbH", _, _])
                 throw Bad("Die Empfängeranschrift entspricht nicht der unterstützten KIG-Einzelvorlage.");
             var (buyerPost, buyerCity) = City(buyer[^1], true);
             var buyerName = string.Join(" ", buyer[..^2].Skip(buyer[0] == "Firma" ? 1 : 0));
             if (buyerName.Length == 0 || !buyerName.Any(char.IsLetter) || !buyer[^2].Any(char.IsLetter))
                 throw Bad("Name oder Straße des Empfängers fehlt.");
 
-            var heading = string.Join(' ', Rows(55,377,565,400));
+            var heading = string.Join(' ', Rows(55,377+dy,565,400+dy));
             Match(@"^Anzahl Artikel Einzelpreis\s*/\s*EUR Gesamtpreis\s*/\s*EUR$", heading, "Positionskopf");
             // Identify the boundaries by their printed labels. Never treat a price as a continuation.
             var rows = Groups(words).Select(row => new {
@@ -124,18 +129,20 @@ internal static class KigInvoice
             if (desktop && (Anchor("Rechnungsnr.") >= Anchor("Anzahl Artikel") ||
                 summary <= Anchor("Anzahl Artikel") + 1))
                 throw Bad("Rechnungskopf und Positionsblock sind nicht eindeutig.");
-            var body = Rows(55,398,565,boundary);
-            if (desktop && (words.Any(w => page.Height-w.BoundingBox.Top >= 398 && page.Height-w.BoundingBox.Bottom <= boundary &&
+            var body = Rows(55,398+dy,565,boundary);
+            if (desktop && words.Any(w => page.Height-w.BoundingBox.Top >= 398+dy && page.Height-w.BoundingBox.Bottom <= boundary &&
                     (w.BoundingBox.Left < 55 || w.BoundingBox.Right > 565 ||
-                     (page.Height-w.BoundingBox.Top >= 420 && (w.BoundingBox.Left < 95 || w.BoundingBox.Right > 393)))) ||
-                    body.Skip(1).Any(t => Regex.IsMatch(t, @"(?i)\d+,\d{2}\s*(?:€|EUR)|\b(?:Skonto|Rabatt|Vorauszahlung|bezahlt|Lieferdatum|Leistungsdatum)\b"))))
+                     (page.Height-w.BoundingBox.Top >= 420+dy && (w.BoundingBox.Left < 95 || w.BoundingBox.Right > 393)))))
                 throw Bad("Zusätzliche Position oder abweichende Zahlungsangabe. Bitte den Beleg prüfen.");
             if (desktop ? body.Length != summary - Anchor("Anzahl Artikel") - 1 : body.Length != 2) throw Bad(desktop ? "Erwartet wird genau eine bepreiste Position." : "Erwartet wird genau eine Position mit dem ausgewiesenen Erlösanteil.");
-            var quantity = Match(@"^([1-9][0-9]{0,5})$", One(55,399,94,420,"Menge"),"Menge");
-            var item = One(96,399,392,422,"Artikel");
-            var price = Amount(Match("^"+Money+"$", One(396,399,488,422,"Einzelpreis"),"Einzelpreis").Value);
-            var line = Amount(Match("^"+Money+"$", One(495,399,565,422,"Positionsbetrag"),"Positionsbetrag").Value);
+            var quantity = Match(@"^([1-9][0-9]{0,5})$", One(55,399+dy,94,420+dy,"Menge"),"Menge");
+            var item = One(96,399+dy,392,422+dy,"Artikel");
+            var price = Amount(Match("^"+Money+"$", One(396,399+dy,488,422+dy,"Einzelpreis"),"Einzelpreis").Value);
+            var line = Amount(Match("^"+Money+"$", One(495,399+dy,565,422+dy,"Positionsbetrag"),"Positionsbetrag").Value);
             var description = desktop ? string.Join(" ",body.Skip(1)) : Match(@"^50\s*% vom Verkaufserlös$", body[1], "Erlösanteil").Value;
+            if (desktop && Regex.IsMatch(item, @"(?i)\b(?:Leistungsdatum|Lieferdatum)\b"))
+                throw Bad("Datumsangabe im Artikelnamen ist nicht eindeutig.");
+            var delivery = desktop ? ServiceDate(description) : null;
             decimal Total(string pattern, int offset, string area) =>
                 Amount(Match(pattern + @"\s*:\s*(" + Money + ")$", desktop ? rows[summary+offset].Text : One(300,445+15*offset,565,466+15*offset,area),area).Groups[1].Value);
             var net = Total(@"^Nettobetrag in EUR",0,"Netto");
@@ -182,13 +189,29 @@ internal static class KigInvoice
             var fiscal = Match(@"\bSteuernummer\s*:\s*([0-9]{2}/[0-9]{3}/[0-9]{5})$",
                 desktop ? footerRows[1] : One(55,791,575,815,"Steuernummer"),"Steuernummer").Groups[1].Value;
 
-            return new Program.Snapshot(number, date, null, sender[0], footer[1], sellerPost, sellerCity, vat,
+            return new Program.Snapshot(number, date, delivery, sender[0], footer[1], sellerPost, sellerCity, vat,
                 buyerName, buyer[^2], buyerPost, buyerCity, item, description, count, price, line, 19, net, tax, gross,
                 "Sofort fällig per Überweisung.", new(), visiblePayment)
             {
                 DueDate = date, PrintedReference = printedReference, FiscalNumber = fiscal
             };
         }
+    }
+
+    static DateTime? ServiceDate(string description)
+    {
+        // Only a single, explicit trailing date is supported. Preserve the printed text.
+        var suffix = Regex.Match(description, @";\s*Leistungsdatum\s*:\s*([0-9]{2}\.[0-9]{2}\.[0-9]{4})$",
+            RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+        var rest = suffix.Success ? description[..suffix.Index] : description;
+        if (Regex.IsMatch(rest, @"(?i)\d+,\d{2}\s*(?:€|EUR)|\b(?:Skonto|Rabatt|Vorauszahlung|bezahlt|Lieferdatum)\b"))
+            throw Bad("Zusätzliche Position oder abweichende Zahlungsangabe. Bitte den Beleg prüfen.");
+        if (rest.Contains("Leistungsdatum", StringComparison.OrdinalIgnoreCase))
+            throw Bad("Das Leistungsdatum ist nicht eindeutig. Bitte die Artikelbeschreibung prüfen.");
+        if (!suffix.Success) return null;
+        if (!DateTime.TryParseExact(suffix.Groups[1].Value, "dd.MM.yyyy", German, DateTimeStyles.None, out var date))
+            throw Bad("Das angegebene Leistungsdatum ist ungültig.");
+        return date;
     }
 
     static string BicComparisonKey(string bic) =>

@@ -42,9 +42,10 @@ sealed class KigProfile : IPdfProfile
         };
     }
 
-    // Use the existing KIG writer and reference checks. This layout has neither an order nor a delivery date.
+    // Use the existing KIG writer and reference checks. Only show a service date explicitly printed in the item.
     sealed class KigDocument(Bridge.Snapshot data, Seller verified) : Invoice
     {
+        internal override string DeliveryDates => data.Delivery?.ToString("dd.MM.yyyy") ?? "";
         internal override PaymentDetails PrintedAccount => data.Payment;
         internal override void VerifySeller(Seller seller)
         {

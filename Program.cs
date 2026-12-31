@@ -323,11 +323,13 @@ internal static class Program
             var terms = doc.Descendants(r + "SpecifiedTradePaymentTerms").Single();
             var tax = doc.Descendants(r + "ApplicableTradeTax").ToArray();
             if (terms.Element(r + "DueDateDateTime")?.Elements().Single().Value != due.ToString("yyyyMMdd", CultureInfo.InvariantCulture) ||
-                doc.Descendants(r + "ActualDeliverySupplyChainEvent").Any() ||
+                !doc.Descendants(r + "ActualDeliverySupplyChainEvent")
+                    .Select(e => e.Element(r + "OccurrenceDateTime")?.Elements().SingleOrDefault()?.Value)
+                    .SequenceEqual(s.Delivery is DateTime delivered ? [delivered.ToString("yyyyMMdd", CultureInfo.InvariantCulture)] : []) ||
                 !ex.Descendants(r + "Content").Any(content => content.Value == "Referenz: " + s.PrintedReference) ||
                 tax.Length != 2 || tax.Any(t => (string?)t.Element(r + "CategoryCode") != "S" ||
                     (decimal?)t.Element(r + "RateApplicablePercent") != s.Rate))
-                throw new InvalidDataException("XML-Fälligkeit, Referenz oder Steuersatz stimmt nicht überein.");
+                throw new InvalidDataException("XML-Fälligkeit, Leistungsdatum, Referenz oder Steuersatz stimmt nicht überein.");
         }
         var payment = doc.Descendants(r + "SpecifiedTradeSettlementPaymentMeans").Single();
         if (payment.Element(r + "TypeCode")?.Value != "58" || payment.Element(r + "PayeePartyCreditorFinancialAccount")?.Element(r + "IBANID")?.Value != s.Payment.Iban || payment.Element(r + "PayeePartyCreditorFinancialAccount")?.Element(r + "AccountName")?.Value != s.Payment.Beneficiary || payment.Element(r + "PayeeSpecifiedCreditorFinancialInstitution")?.Element(r + "BICID")?.Value != s.Payment.Bic || doc.Descendants(r + "PaymentReference").Single().Value != s.Number) throw new InvalidDataException("XML-Zahlungsdaten stimmen nicht überein.");

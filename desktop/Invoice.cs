@@ -16,7 +16,7 @@ class Invoice
 {
     internal string OrderLine = "", OutputName = "", Customer = "", BuyerLine = "";
     internal List<(string Number, DateTime Date, string Text)> Deliveries = [];
-    internal string DeliveryDates => string.Join(", ", Deliveries.Select(d => d.Date.ToString("dd.MM.yyyy")).Distinct());
+    internal virtual string DeliveryDates => string.Join(", ", Deliveries.Select(d => d.Date.ToString("dd.MM.yyyy")).Distinct());
     internal string[] OtherReferences = [];
     internal string Supplier = "", Number = "", Buyer = "", Street = "", Zip = "", City = "", TaxId = "", Order = "", Dispatch = "", Reference = "", Terms = "";
     internal DateTime Date, Ordered, Delivery;

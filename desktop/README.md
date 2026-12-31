@@ -1,4 +1,8 @@
-# InvoiceBridge 1.4.0 von KIG Software Solutions
+# InvoiceBridge 1.4.1 von KIG Software Solutions
+
+## Korrekturen · 1.4.1
+
+KIG-Rechnungen mit verkürzter Anschrift und explizitem Leistungsdatum werden unterstützt. Die Übernahme des Entwicklungsprofils bleibt ein separater lokaler Vorgang. WiX übernimmt die Sprachinformation der mitgelieferten Schriftdatei ohne Vorgabe.
 
 ## Rechnungseingang · 1.4
 
@@ -41,7 +45,21 @@ Die neutrale Anwendung erkennt bei jedem PDF das einseitige BEOSYS-Layout 01 ode
 - `Profiles/Hassfa` ergänzt das BEOSYS-Format um das freigegebene Firmenprofil und die Bildprüfung des Briefkopfs. Die neutrale Fassung prüft die Steuernummer gegen gespeicherte Firmendaten, hat aber keinen freigegebenen Vergleichsbriefkopf.
 - `Profiles/DesktopEdition.cs` begrenzt die verfügbaren Profile beim Bau. Nur die neutrale Fassung erkennt das Layout automatisch. Bei einem Fehler wird kein anderes Profil ausprobiert.
 
+Die KIG-Erkennung prüft Rechnungsnummer, Positionskopf und Summen gemeinsam. Bei dreizeiliger Anschrift darf der Rechnungsblock genau eine Vorlagenzeile höher stehen. Ein eindeutiger Zusatz „; Leistungsdatum: TT.MM.JJJJ“ am Ende der Artikelbeschreibung bleibt im Text und wird als Leistungsdatum im XML geprüft. Ohne den Zusatz wird kein Datum abgeleitet. Unklare Datums- und Zahlungsangaben bleiben gesperrt.
+
 Neue neutrale Stammdaten verwenden den Schlüssel `Company`. Vorhandene neutrale Dateien aus 1.1 mit dem Schlüssel `Hassfa` bleiben lesbar und behalten ihn beim Bearbeiten. Mehrdeutige Einträge sperren die Verarbeitung. Die Kundenfassung verwendet weiterhin ihre eigenen geprüften Daten in einem separaten Profilordner.
+
+## Lokale Übernahme eines KIG-Entwicklungsprofils
+
+Die Installation verwendet unter %LOCALAPPDATA%\KIG den Ordner InvoiceBridge\config. Das Visual-Studio-Profil „Entwicklung“ setzt INVOICEBRIDGE_LAUNCH_MODE=Development und verwendet InvoiceBridge-Dev\config. Die Installation übernimmt keine Entwicklungseinstellungen.
+
+Im Checkout mit PowerShell 7.6 oder neuer und dem neu gebauten neutralen Release prüfen:
+
+    .\scripts\Use-KigProfile.ps1 -ReferencePdf <Pfad-zur-eigenen-KIG-Originalrechnung>
+
+Ohne Schalter erfolgt nur die Prüfung. Sie validiert die hinterlegten Konten und gleicht die Originalrechnung mit dem Entwicklungsprofil ab. Vor einem Wechsel beide Firmen und alle Konten in den Einstellungen fachlich prüfen und alle Instanzen schließen. Nur nach Freigabe den gleichen Aufruf mit -Activate wiederholen. Existiert ein anderes Profil, ist zusätzlich -ArchiveCurrent erforderlich. Das Werkzeug bewahrt den bisherigen Ordner als config-backup-<Kennung> und aktiviert eine unabhängige Kopie der geprüften Firmendaten. Ausgabe- und CSV-Ordner danach neu wählen. Die Sicherung enthält vertrauliche Stammdaten und bleibt lokal. Zur Rückkehr bei geschlossener Anwendung den neuen config-Ordner separat sichern und den ursprünglichen Sicherungsordner wieder in config umbenennen. Keine Ordner zusammenführen.
+
+Die Übernahme ändert keine Programmdateien. Für die neuen Layouts ist der korrigierte Build erforderlich.
 
 ## Separates Kunden-Setup
 
@@ -52,7 +70,7 @@ Nach Freigabe enthält die einzelne Datei Setup.exe die geprüfte Kunden-MSI mit
 
 Sind alle drei x64-Laufzeitdateien mindestens auf Stand 14.40, startet der Installer die MSI offline. Andernfalls bietet er den direkten Download der von Microsoft signierten Visual-C++-Laufzeit 14.52.37025.0 an. Erst nach Klick auf „Herunterladen und installieren“ erfolgt der Abruf. Die Laufzeitinstallation kann Administratorrechte verlangen. Bei einer Neustartaufforderung Windows neu starten und danach Setup.exe noch einmal öffnen. Bei einem Abbruch oder einer abweichenden Prüfsumme startet die MSI nicht.
 
-Lokaler Bau mit `python -B scripts/build-setup.py` aus dem Projektverzeichnis. Die Eingabe ist die unveränderte Kunden-MSI unter %LOCALAPPDATA%/KIG/InvoiceBridge-Paketbau/build/Hassfa140. Die Ausgabe landet in einem neuen privaten Unterordner Setup140. Kein Microsoft-Installer wird im Setup gespeichert. Lizenztext und Bootstrapper-Quellcode lassen sich über den Link im Setup-Fenster speichern. Die Quelltexte der Anwendung liegen im installierten Quellarchiv.
+Lokaler Bau mit `python -B scripts/build-setup.py` aus dem Projektverzeichnis. Die Eingabe ist die unveränderte Kunden-MSI unter %LOCALAPPDATA%/KIG/InvoiceBridge-Paketbau/build/Hassfa141. Die Ausgabe landet in einem neuen privaten Unterordner Setup141. Kein Microsoft-Installer wird im Setup gespeichert. Lizenztext und Bootstrapper-Quellcode lassen sich über den Link im Setup-Fenster speichern. Die Quelltexte der Anwendung liegen im installierten Quellarchiv.
 
 Bei jedem neuen Release die produktive MSI erneut prüfen und die Konstanten für Größe und SHA-256 im Launcher anpassen. Für Änderungen der Laufzeit den aktuellen offiziellen x64-Link von https://learn.microsoft.com/cpp/windows/latest-supported-vc-redist verwenden, Microsoft-Signatur und Version prüfen und die unveränderliche Downloadadresse, Größe und Prüfsumme im Launcher aktualisieren. Die äußere EXE ist unsigniert. Die eingebetteten Prüfsummen allein beweisen nicht die Herkunft des Setups.
 
@@ -65,11 +83,11 @@ Im Startmenü „InvoiceBridge - Haßfa TEST“ öffnen. Beim ersten Start legt 
 Für den lokalen Paketbau mit den vorhandenen Offline-Werkzeugen einen freien Ausgabeordner je Variante verwenden. Beispiel für den Testbuild aus dem Projektverzeichnis
 
 ```powershell
-dotnet publish desktop/InvoiceBridge.Desktop.csproj -c Release -r win-x64 --self-contained true -p:IncludeLocalInvoiceConfig=false -p:DebugType=None -p:PilotTest=true -o artifacts/Windows140/Pilot140/publish
+dotnet publish desktop/InvoiceBridge.Desktop.csproj -c Release -r win-x64 --self-contained true -p:IncludeLocalInvoiceConfig=false -p:DebugType=None -p:PilotTest=true -o artifacts/Windows141/Pilot141/publish
 python scripts/package-desktop.py --pilot-test
 ```
 
-Für das neutrale Paket PilotTest=false und Neutral140 verwenden und --pilot-test weglassen. WiX 5.0.2 wird in artifacts/Peter09/compiler erwartet. Pakete nur aus einem kontrollierten Arbeitsverzeichnis erstellen. Vor Weitergabe sind fachliche Freigabe, Lizenzprüfung und ein unabhängiger Installationstest erforderlich.
+Für das neutrale Paket PilotTest=false und Neutral141 verwenden und --pilot-test weglassen. WiX 5.0.2 wird in artifacts/Peter09/compiler erwartet. Pakete nur aus einem kontrollierten Arbeitsverzeichnis erstellen. Vor Weitergabe sind fachliche Freigabe, Lizenzprüfung und ein unabhängiger Installationstest erforderlich.
 
 ## Getrennte Variante „InvoiceBridge für Haßfa“
 
@@ -79,7 +97,7 @@ Die MSI setzt Windows x64 mit Microsoft Visual C++ v14 x64 ab 14.40 voraus. Vor 
 
 Die Variante verlangt einen separat überprüften sichtbaren Briefkopf. Der Vergleich nutzt das obere Sechstel des gerenderten RGB-Seitenbilds bei 150 dpi. Nur ein einheitlicher geprüfter Ausschnitt eignet sich als Referenz. Bei abweichendem oder leerem Briefkopf wird die Rechnung blockiert. Der Kontoinhaber muss in dieser Version dem Aussteller entsprechen. Vor Weitergabe alle vier Originale und Negativfälle am installierten Produkt prüfen.
 
-`python -B scripts/package-desktop.py --hassfa-internal` erstellt die gemeinsame Paketmechanik mit ausschließlich synthetischen Daten in einem freien Ordner `artifacts/Windows140/HassfaInternal140`. Die Kennzeichnung INTERN TEST, das Installationsverzeichnis, die MSI-Upgrade-ID, das Profil und die Ausgaben sind getrennt. Das interne Muster wird beim Kompilieren über seine Prüfsumme festgelegt. Eine bereits vorhandene abweichende Benutzerkonfiguration blockiert den Export.
+`python -B scripts/package-desktop.py --hassfa-internal` erstellt die gemeinsame Paketmechanik mit ausschließlich synthetischen Daten in einem freien Ordner `artifacts/Windows141/HassfaInternal141`. Die Kennzeichnung INTERN TEST, das Installationsverzeichnis, die MSI-Upgrade-ID, das Profil und die Ausgaben sind getrennt. Das interne Muster wird beim Kompilieren über seine Prüfsumme festgelegt. Eine bereits vorhandene abweichende Benutzerkonfiguration blockiert den Export.
 
 Browserprüfung im isolierten internen Testprofil mit installiertem Edge, Node und Playwright
 
@@ -98,7 +116,7 @@ Das Paket mit dem Zusatz INTERN TEST weist Originale absichtlich ab. Es enthält
 
 Erst nach Klaus’ fachlicher Bestätigung den exakten Stand des lokalen Profils einschließlich Steuernummer, Kontoinhaber und Kontoverbindung für die Abnahme binden. Dazu den sichtbaren Kopf des ersten Originals und den unabhängig bestätigten Kontoinhaber verwenden. Bei abweichendem Kontoinhaber stoppen. Kein automatischer Rückgriff auf das allgemeine Benutzerprofil. Die privaten Dateien approved.json und freigabe.sha256 gehören ausschließlich unter %LOCALAPPDATA%\KIG\InvoiceBridge-Paketbau\Abnahme. Die Prüfsumme bindet die geprüften Bytes und ersetzt keine fachliche Bestätigung.
 
-`python -B scripts/package-desktop.py --hassfa-acceptance` prüft die Freigabe, die vier Briefköpfe und Steuernummern und erstellt das eigene Paket außerhalb des Checkouts in einem neuen Ordner unter InvoiceBridge-Paketbau\build\HassfaAbnahme140. Die EXE enthält das lesbare Profil. Nur intern und lokal aufbewahren. Nicht weitergeben.
+`python -B scripts/package-desktop.py --hassfa-acceptance` prüft die Freigabe, die vier Briefköpfe und Steuernummern und erstellt das eigene Paket außerhalb des Checkouts in einem neuen Ordner unter InvoiceBridge-Paketbau\build\HassfaAbnahme141. Die EXE enthält das lesbare Profil. Nur intern und lokal aufbewahren. Nicht weitergeben.
 
 1. Im frischen Windows-Benutzerkonto die MSI öffnen und „InvoiceBridge für Haßfa - ABNAHME“ über das Startmenü starten. Keine weitere Einrichtung. Icon, Hersteller, Version, Ausgabeziel und Hinweis auf 50 Dateien kontrollieren.
 2. Zuerst das Original mit der Endung 102249353 wählen. Vorschau, Daten und validierte Ausgabe in einem leeren lokalen Ordner prüfen.

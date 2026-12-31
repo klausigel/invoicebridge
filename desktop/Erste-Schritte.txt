@@ -1,4 +1,4 @@
-InvoiceBridge 1.4.0  |  KIG Software Solutions  |  Windows x64
+InvoiceBridge 1.4.1  |  KIG Software Solutions  |  Windows x64
 
 E-RECHNUNG ANSEHEN UND PRÜFEN
 
@@ -44,7 +44,7 @@ werden gespeichert. Für den direkten PDF-Import ist keine CSV nötig.
 
 INSTALLATION
 
-1. InvoiceBridge-1.4.0-win-x64.msi im eigenen Windows-Konto öffnen.
+1. InvoiceBridge-1.4.1-win-x64.msi im eigenen Windows-Konto öffnen.
 2. Nach der Installation im Startmenü „InvoiceBridge“ aufrufen.
 3. Der Standardbrowser öffnet eine lokale Seite. Edge oder Chrome verwenden.
    Java, .NET und die Prüfwerkzeuge sind enthalten. Internet ist nicht nötig.
