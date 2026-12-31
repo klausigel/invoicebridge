@@ -17,6 +17,20 @@ Die [Desktop-Dokumentation](desktop/README.md) beschreibt den Funktionsumfang un
 - Auf mögliche Dubletten im Stapel und widersprüchliche Zahlungsinformationen hinweisen.
 - Bei Hybridrechnungen Original-PDF und strukturierte Daten nebeneinander anzeigen. Einzelne Zahlungsdaten kopierbar machen.
 
+## Vor 1.5.0 – PDF-Konvertierung bei Layoutabweichungen absichern · geplant
+
+Vor weiteren Funktionserweiterungen prüfen wir die PDF-Vorlagen für BEOSYS Layout 01, Haßfa und KIG. Ziel ist, harmlose Layoutänderungen zu tolerieren und bei unklaren Daten die Konvertierung mit einem konkreten Hinweis abzubrechen.
+
+1. **Ausgangslage messen.** Bestehende Layouttests ergänzen und für jede Vorlage synthetische Musterrechnungen mit bekannten Sollwerten anlegen. Rechnungskopf, einzelne Felder und ganze Seiten um 1–2 mm verschieben. Schriftgröße, Zeilenabstand, Adresslänge, Artikeltexte, Freitext und Positionsanzahl variieren.
+2. **Grenzfälle prüfen.** Fehlende und doppelte Felder, widersprüchliche Summen, abweichende Bankdaten sowie nicht unterstützte Seitenzahlen und Steuersätze testen. Vorab je Fall festlegen, ob die Vorlage ihn unterstützen oder ablehnen soll.
+3. **Erkennung gezielt verbessern.** Anhand der Fehlerfälle feste Koordinaten dort lockern, wo Beschriftungen und benachbarte Felder eine eindeutige Zuordnung erlauben. Prüfungen von Aussteller, Empfänger, Positionen, Summen, Steuer und Zahlungsdaten beibehalten.
+
+**Abnahme vor 1.5.0 und bei späteren Änderungen an der Erkennung**
+
+- Für jede unterstützte Variante müssen die erzeugten XML-Daten und gegebenenfalls der dekodierte GiroCode mit den Sollwerten übereinstimmen. Eine formal gültige XML-Datei allein genügt nicht.
+- Bei mehrdeutigen oder nicht unterstützten Varianten muss InvoiceBridge den betroffenen Bereich verständlich benennen und die Ausgabe von Rechnung und GiroCode verhindern.
+- Ergebnisse je Vorlage getrennt ausweisen. Jede unbemerkte Fehlübernahme blockiert die Freigabe. Jeden gefundenen Fehler als automatisierten Regressionstest aufnehmen.
+
 ## 1.5.0 – SEPA-XML und Banking4
 
 - Einzel- und Sammelüberweisungen als SEPA-XML (`pain.001`) vorbereiten.
